@@ -1,6 +1,6 @@
 # SEWS · Streamlit ICU 대시보드
 
-Figma Sepsis 화면을 기준으로 구현한 연구용 대시보드다. 통합 모니터, 환자 상세, 경보 확인 및 평가·조치 기록을 제공한다. 현재 Backend는 README만 있으므로 기본 실행은 **명시적인 합성 데이터 데모 모드**다.
+Figma Sepsis 화면을 기준으로 구현한 연구용 대시보드다. 통합 모니터, 환자 상세, 경보 확인 및 평가·조치 기록을 제공한다. 환경변수를 주지 않으면 **합성 데이터 데모 모드**로 실행된다. 실제 모델 점수를 보려면 Backend를 먼저 켠 뒤 API 모드로 실행한다.
 
 ## 실행
 
@@ -14,7 +14,7 @@ python -m pip install -r requirements.txt
 streamlit run app.py
 ```
 
-기본 주소는 http://localhost:8501 이다. 현재 작업 환경에는 `.venv`를 준비했고 127.0.0.1:8501에서 로컬 서버를 실행했다. 이 환경의 가상환경 Python은 임시 폴더에 있으므로 임시 파일 정리 후에는 위 명령으로 다시 생성한다. `.env.example`은 참고 파일이며 자동으로 로드하지 않는다.
+기본 주소는 http://127.0.0.1:8501 이다. `.env.example`은 참고 파일이며 자동으로 로드하지 않는다. 데모 모드는 백엔드·모델 파일이 없어도 된다.
 
 ## 구현 기능
 
@@ -28,17 +28,24 @@ streamlit run app.py
 
 ## 실제 API 연결
 
+필요 파일은 Backend README를 따른다. `AI/models/lstm_full_pw10_best.pt`, `lstm_preprocessing_stats.json`이 있어야 모델이 로드되고, 대시보드 환자는 `import_cli.py`로 넣은 뒤에만 나타난다.
+
+1. Backend를 http://127.0.0.1:8000 에서 실행한다.
+2. http://127.0.0.1:8000/health 에서 `model_ready=true`를 확인한다.
+3. Frontend에서 API 모드를 켠다.
+
 ```bash
+cd Frontend
 export SEWS_MODE=api
 export API_BASE_URL=http://127.0.0.1:8000
-# 서버가 요구하는 경우에만 설정 (실제 토큰을 저장소에 넣지 않는다)
-export SEWS_API_TOKEN='your-token'
-streamlit run app.py
+# 서버가 요구하는 경우에만, Backend와 같은 값
+# export SEWS_API_TOKEN='로컬-개발용-토큰'
+.venv/bin/streamlit run app.py
 ```
 
-API 주소 누락이나 연결 오류는 오류로 표시하며 데모로 자동 전환하지 않는다. `/health`, `/patients`, `/patients/{id}`, `/alerts`, 확인·기록 쓰기 API가 필요하다. `/predict`를 UI 재실행마다 호출하지 않는다. API 스키마·집계·추가 필드는 [계약서](docs/API_CONTRACT.md)를 따른다.
+헤더 **연결 정상**이면 백엔드와 붙은 상태다. API 주소 누락이나 연결 오류는 오류로 표시하며 데모로 자동 전환하지 않는다. `/health`, `/patients`, `/patients/{id}`, `/alerts`, 확인·기록 쓰기 API가 필요하다. `/predict`를 UI 재실행마다 호출하지 않는다. API 스키마는 [계약서](docs/API_CONTRACT.md)를 따른다.
 
-현재 토큰 설정은 제한된 프로토타입 배포용 서버 자격정보다. 사용자별 로그인·권한별 세션 연결은 아직 없고 작성자는 Backend가 결정해야 한다. 실제 환자 데이터 사용 전에 인증 연동과 서버의 접근 제어·영구 저장을 구현하고 검증해야 한다. 환자·초안·토큰은 전역 Streamlit 캐시에 보관하지 않는다.
+현재 토큰 설정은 제한된 프로토타입 배포용 서버 자격정보다. 사용자별 로그인·권한별 세션 연결은 아직 없고 작성자는 Backend가 결정한다. 환자·초안·토큰은 전역 Streamlit 캐시에 보관하지 않는다.
 
 ## 구조 설계
 
@@ -113,4 +120,4 @@ ruff check .
 
 브라우저 연결이 제공되지 않고 Chrome 접근이 시간 초과되어 **1440/1024px 시각 비교, 실제 표 행 클릭, 30초 타이머, WebSocket 재연결은 아직 수동 검증이 필요**하다. 기본 위젯·시스템 sans-serif로 구현했으므로 Figma의 고정 폭·폰트·복합 표 셀과 차이가 있다. 간결 보기를 켜면 표 열을 줄이고 상세 보조 패널을 세로로 배치한다.
 
-Backend 실제 연결, 인증별 접근 제어, 실제 모델 추론, 영구 저장은 완료로 간주하지 않는다. API 오류는 MockTransport로, 기록은 세션별 데모로 검증했다.
+자동 테스트는 MockTransport·세션 데모 기준이다. 실제 모델 점수는 Backend API 모드에서 수동 확인한다. 사용자별 인증·접근 제어는 아직 없다.
