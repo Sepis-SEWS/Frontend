@@ -1,20 +1,18 @@
 """Ward monitor with frozen ordering and explicit ID selection."""
 import streamlit as st
 
-from components.layout import heading, panel, read_feedback
+from components.layout import heading_row, panel, read_feedback
 from components.patient_table import patient_table
 from components.risk import render_risk
 from components.summary import monitor_summary
 from domain.presenters import RISK_LABELS, time_label
 from state import read, reconcile_order
 
-heading("ICU 통합 모니터", "우선 확인할 환자를 빠르게 찾고, 경보와 데이터 상태를 함께 확인합니다.")
-
-
 @st.fragment(run_every="30s" if st.session_state.auto_refresh else None)
 def monitor() -> None:
     gateway = st.session_state.gateway
-    refresh = st.button("목록 갱신", icon=":material/refresh:")
+    with heading_row("ICU 통합 모니터"):
+        refresh = st.button("목록 갱신", icon=":material/refresh:")
     automatic = st.session_state.auto_refresh
     global_page = read(st.session_state, "patients_global", lambda: gateway.list_patients({}), refresh or automatic)
     global_fresh = read_feedback("patients_global", global_page)
@@ -25,17 +23,16 @@ def monitor() -> None:
         st.error("서버 집계 범위가 전체가 아닙니다. API 계약을 확인하세요.")
         return
     monitor_summary(global_page.summary)
-    left, right = st.columns([2, 1])
-    with left:
+    search, risk_col, assignee_col, unacked_col = st.columns(
+        [2.2, 1.3, 1.3, 1.1], vertical_alignment="bottom")
+    with search:
         query = st.text_input("환자·병상 검색", placeholder="병상 또는 가명 ID", key="monitor_query")
-    with right:
+    with risk_col:
         risk = st.selectbox("위험도", [None, "high", "warning", "low", "unavailable"], key="monitor_risk",
                             format_func=lambda value: RISK_LABELS.get(value, "전체"))
-    left, right = st.columns([2, 1])
-    with left:
+    with assignee_col:
         assignee = st.text_input("담당자", placeholder="전체 · 이름 입력 시 필터", key="monitor_assignee")
-    with right:
-        st.write("")
+    with unacked_col:
         unacked = st.checkbox("미확인만 보기", key="monitor_unacked")
     filters = {key: value for key, value in {"query": query.strip(), "risk_level": risk,
                "assignee": assignee.strip(), "unacknowledged_only": unacked}.items() if value}
