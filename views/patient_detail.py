@@ -30,8 +30,6 @@ if st.session_state.read_errors.get(key) and not fresh:
     st.warning("환자 접근 가능 여부를 다시 확인할 때까지 상세 액션을 사용할 수 없습니다.")
 patient = detail.item
 heading(f"{patient.bed} / {patient.id}", f"환자 식별 재확인 · {patient.icu_id} · 담당 {patient.assignee}")
-if st.session_state.settings.mode == "api":
-    manual_alert_form(gateway, patient.id, fresh)
 with panel("patient_risk"):
     left, right = st.columns([1, 1])
     with left:
@@ -64,7 +62,14 @@ with containers[0]:
 with containers[1]:
     with panel("contributions"):
         contributions(patient)
-st.subheader("경보 활동")
+api_mode = st.session_state.settings.mode == "api"
+with st.container(horizontal=True, gap="small", vertical_alignment="center"):
+    st.subheader("경보 활동", width="content")
+    open_alert_form = api_mode and st.button(
+        "경보 이력 작성", type="primary", key=f"write_alert:{patient.id}", disabled=not fresh,
+    )
+if api_mode:
+    manual_alert_form(gateway, patient.id, fresh, open_requested=open_alert_form)
 alert_key = f"patient_alerts_{patient_id}"
 alerts = read(st.session_state, alert_key, lambda: gateway.list_alerts({"patient_id": patient_id}), refresh)
 alerts_fresh = read_feedback(alert_key, alerts)

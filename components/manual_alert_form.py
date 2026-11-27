@@ -30,13 +30,13 @@ def _save(gateway: ApiGateway, patient_id: str, draft: ManualAlertDraft, key: st
     st.switch_page("views/alerts.py", query_params={"patient_id": patient_id, "alert_id": event.id})
 
 
-def manual_alert_form(gateway: ApiGateway, patient_id: str, fresh: bool) -> None:
+def manual_alert_form(gateway: ApiGateway, patient_id: str, fresh: bool, *, open_requested: bool) -> None:
     open_key = f"manual_alert_open:{patient_id}"
     pending_key = f"manual_alert_pending:{patient_id}"
-    if not st.session_state.get(open_key):
-        if not st.button("경보 이력 작성", type="primary", key=f"write_alert:{patient_id}", disabled=not fresh):
-            return
+    if open_requested:
         st.session_state[open_key] = True
+    if not st.session_state.get(open_key):
+        return
 
     with panel("manual_alert"):
         st.subheader("경보 이력 작성")
