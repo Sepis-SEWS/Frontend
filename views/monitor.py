@@ -31,17 +31,18 @@ def monitor() -> None:
         st.error("서버 집계 범위가 전체가 아닙니다. API 계약을 확인하세요.")
         return
     monitor_summary(global_page.summary)
-    search, risk_col, assignee_col, unacked_col = st.columns(
-        [2.2, 1.3, 1.3, 1.1], vertical_alignment="bottom")
-    with search:
-        query = st.text_input("환자·병상 검색", placeholder="병상 또는 가명 ID", key="monitor_query")
-    with risk_col:
-        risk = st.selectbox("위험도", [None, "high", "warning", "low", "unavailable"], key="monitor_risk",
-                            format_func=lambda value: RISK_LABELS.get(value, "전체"))
-    with assignee_col:
-        assignee = st.text_input("담당자", placeholder="전체 · 이름 입력 시 필터", key="monitor_assignee")
-    with unacked_col:
-        unacked = st.checkbox("미확인만 보기", key="monitor_unacked")
+    with st.container(key="sews_monitor_filters"):
+        search, risk_col, assignee_col, unacked_col = st.columns([2, 1, 1.3, 1.2], vertical_alignment="bottom")
+        with search:
+            query = st.text_input("환자·병상 검색", placeholder="병상 또는 가명 ID", key="monitor_query")
+        with risk_col:
+            risk = st.selectbox("위험도", [None, "high", "warning", "low", "unavailable"], key="monitor_risk",
+                                placeholder="전체",
+                                format_func=lambda value: RISK_LABELS.get(value, "전체"))
+        with assignee_col:
+            assignee = st.text_input("담당자", placeholder="전체 · 이름 입력 시 필터", key="monitor_assignee")
+        with unacked_col:
+            unacked = st.checkbox("미확인만 보기", key="monitor_unacked")
     filters = {key: value for key, value in {"query": query.strip(), "risk_level": risk,
                "assignee": assignee.strip(), "unacknowledged_only": unacked}.items() if value}
     signature = tuple(sorted(filters.items()))
@@ -57,7 +58,8 @@ def monitor() -> None:
     fresh = global_fresh if page is global_page else read_feedback(key, page)
     if page is None:
         return
-    ids = [p.id for p in page.items]
+    ranked = sorted(page.items, key=lambda p: (p.prediction.risk_level != "high", not p.unacknowledged_alert_count))
+    ids = [p.id for p in ranked]
     ordered, new_count = reconcile_order(st.session_state.ordered_patient_ids, ids, reset=changed or refresh)
     st.session_state.ordered_patient_ids = ordered
     if new_count:

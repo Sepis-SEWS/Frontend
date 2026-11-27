@@ -4,7 +4,7 @@ import hashlib
 import pandas as pd
 import streamlit as st
 
-from domain.presenters import RISK_LABELS, TRENDS, score_label, time_label
+from domain.presenters import RISK_LABELS, TRENDS, data_delay_label, score_label, time_label
 from domain.schemas import PatientSummary
 
 
@@ -15,19 +15,27 @@ def patient_table(patients: list[PatientSummary], compact: bool, fresh: bool) ->
     if not patients:
         return None
     rows = [{"병상 / ID": f"{p.bed} / {p.id}", "위험 상태": RISK_LABELS[p.prediction.risk_level],
-             "모델 점수": score_label(p.prediction.risk_score), "추세": TRENDS[p.trend],
-             "관측 / 예측": f"{time_label(p.last_observed_at)} / {time_label(p.prediction.predicted_at)}",
-             "담당": p.assignee, "경보": ("미제공" if p.unacknowledged_alert_count is None else
+             "모델 점수": score_label(p.prediction.risk_score),
+             "경보": ("미제공" if p.unacknowledged_alert_count is None else
                  f"! 미확인 {p.unacknowledged_alert_count}건" if p.unacknowledged_alert_count else "—"),
-             "데이터": p.delay_reason if p.data_delayed else "—"} for p in patients]
+             "관측 / 예측": f"{time_label(p.last_observed_at)} / {time_label(p.prediction.predicted_at)}",
+             "추세": TRENDS[p.trend], "담당": p.assignee,
+             "데이터": data_delay_label(p.delay_reason) if p.data_delayed else "—"} for p in patients]
     frame = pd.DataFrame(rows)
     if compact:
-        frame = frame[["병상 / ID", "위험 상태", "모델 점수", "관측 / 예측", "경보"]]
+        frame = frame.iloc[:, :5]
     digest = hashlib.sha256("|".join(ids).encode()).hexdigest()[:12]
     table_key, picker_key = f"patient_table_{digest}", f"patient_picker_{digest}"
     event = st.dataframe(frame, hide_index=True, width="stretch", height=min(500, 40+len(rows)*44),
                          on_select="rerun", selection_mode="single-row", key=table_key,
+                         column_config={"병상 / ID": st.column_config.TextColumn(width=190),
+                                        "위험 상태": st.column_config.TextColumn(width=94),
+                                        "모델 점수": st.column_config.TextColumn(width=92),
+                                        "경보": st.column_config.TextColumn(width=112),
+                                        "관측 / 예측": st.column_config.TextColumn(width=110)},
                          row_height=44)
+    if not compact:
+        st.html('<p class="sews-table-scroll-hint">표를 좌우로 스크롤해 담당자와 데이터 상태를 확인하세요.</p>')
     selection = tuple(event.selection.rows)
     marker = (table_key, selection)
     if st.session_state.get("processed_patient_selection") != marker:
@@ -39,7 +47,7 @@ def patient_table(patients: list[PatientSummary], compact: bool, fresh: bool) ->
     if picker_key not in st.session_state or st.session_state[picker_key] not in options:
         st.session_state[picker_key] = st.session_state.selected_patient_id
     labels = {p.id: f"{p.bed} / {p.id}" for p in patients}
-    choice = st.selectbox("환자 선택", options, key=picker_key, disabled=not fresh,
+    choice = st.selectbox("환자 선택", options, key=picker_key, disabled=not fresh, placeholder="환자를 선택하세요",
                           format_func=lambda value: labels.get(value, "환자를 선택하세요"))
     if fresh:
         st.session_state.selected_patient_id = choice

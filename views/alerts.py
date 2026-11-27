@@ -6,7 +6,7 @@ import streamlit as st
 
 from components.alert_picker import alert_picker, clear_alert_selection
 from components.care_form import care_form
-from components.layout import heading, read_feedback, request_health_refresh
+from components.layout import heading_row, read_feedback, request_health_refresh
 from components.summary import alert_summary
 from domain.presenters import KST, score_label, time_label
 from state import read
@@ -14,8 +14,8 @@ from state import read
 gateway = st.session_state.gateway
 patient_id = st.query_params.get("patient_id")
 filter_suffix = f":{patient_id}" if patient_id else ""
-heading("경보 이력", "경보 발생과 확인, 평가·조치 기록을 확인합니다.")
-refresh = st.button("경보 목록 갱신", icon=":material/refresh:", on_click=request_health_refresh)
+with heading_row("경보 이력"):
+    refresh = st.button("경보 목록 갱신", icon=":material/refresh:", on_click=request_health_refresh)
 if patient_id:
     st.info(f"환자별 경보 이력 · {patient_id}")
     if st.button("전체 환자 경보 보기"):
@@ -28,7 +28,7 @@ with left:
     query = st.text_input("환자·병상 검색", key=f"alert_query{filter_suffix}", on_change=clear_alert_selection)
 with right:
     status = st.selectbox("확인 상태", [None, "unacknowledged", "acknowledged"], key=f"alert_status{filter_suffix}",
-                          on_change=clear_alert_selection,
+                          placeholder="전체", on_change=clear_alert_selection,
                           format_func=lambda x: {None: "전체", "unacknowledged": "미확인", "acknowledged": "확인됨"}[x])
     assignee = st.text_input("담당자", key=f"alert_assignee{filter_suffix}", on_change=clear_alert_selection)
 filters = {k: v for k, v in {"query": query.strip(), "status": status, "assignee": assignee.strip(),
@@ -52,10 +52,10 @@ alert_summary(page.summary)
 st.caption(f"조회 조건 전체 {page.summary.total}건 · 현재 페이지 {len(page.items)}건 · 기준 {time_label(page.as_of, True)} KST")
 if page.items:
     st.dataframe(pd.DataFrame([{"환자 / 병상": f"{a.patient_id} / {a.bed or '—'}",
+        "상태": "! 미확인" if a.status == "unacknowledged" else "확인됨", "기록": f"{len(a.records)}건",
         "발생 당시 점수": score_label(a.risk_score), "발생 KST": time_label(a.occurred_at, True),
         "확인 KST": time_label(a.acknowledged_at, True),
-        "상태": "! 미확인" if a.status == "unacknowledged" else "확인됨",
-        "담당": a.assignee or "미제공", "기록": f"{len(a.records)}건", "반복": a.repeat_count}
+        "담당": a.assignee or "미제공", "반복": a.repeat_count}
         for a in page.items]), hide_index=True, width="stretch")
 elif fresh:
     if page.summary.total:

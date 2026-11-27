@@ -18,10 +18,28 @@
 .sews-badge { display:inline-block; border-radius:6px; background:#f6f8fb; padding:6px 12px; font-size:14px; font-weight:500; }
 .sews-score { font-size:32px; font-weight:700; line-height:1.5; margin:8px 0; }
 .sews-title { font-size:28px; line-height:1.5; font-weight:700; margin:0; color:#172b4d; }
-.st-key-sews_header_action { display:flex; justify-content:flex-end; align-items:center; }
+.sews-table-scroll-hint { display:none; }
 .st-key-sews_panel_risk_chart,
 .st-key-sews_panel_care_form,
 .st-key-sews_panel_patient_preview,
 .st-key-sews_panel_patient_risk,
 .st-key-sews_panel_observations,
 .st-key-sews_panel_contributions { background:#fff; border-radius:12px; padding:24px; }
+
+[data-testid="stMainBlockContainer"] {
+  max-width: 100rem;
+  padding-inline: clamp(1.5rem, 4vw, 4rem);
+}
+
+@media (max-width: 1200px) {
+  [data-testid="stMainBlockContainer"] { padding-inline: 1.5rem; }
+  .sews-table-scroll-hint { display:block; margin:0; font-size:12px; color:#52637a; }
+  .st-key-sews_monitor_filters [data-testid="stHorizontalBlock"],
+  .st-key-sews_detail_panels [data-testid="stHorizontalBlock"] { flex-wrap: wrap; }
+  .st-key-sews_monitor_filters [data-testid="stColumn"] { flex: 1 1 calc(50% - .5rem); min-width: 0; }
+  .st-key-sews_detail_panels [data-testid="stColumn"] { flex: 1 1 100%; min-width: 0; }
+  .st-key-sews_panel_risk_chart,
+  .st-key-sews_panel_care_form,
+  .st-key-sews_panel_observations,
+  .st-key-sews_panel_contributions { padding: 16px; }
+}

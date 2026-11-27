@@ -7,6 +7,10 @@ RISK_LABELS = {"high": "! 고위험", "warning": "△ 주의", "low": "— 낮�
 TRENDS = {"rising": "↗ 상승", "stable": "→ 유지", "falling": "↘ 하락", None: "미제공"}
 
 
+def data_delay_label(reason: str | None) -> str:
+    return "과거 관측 데이터" if reason == "replay_historical" else "관측 데이터 지연"
+
+
 def time_label(value: datetime | None, full: bool = False) -> str:
     """Distinguish missing time from an actual timestamp."""
     return value.astimezone(KST).strftime("%m.%d %H:%M" if full else "%H:%M") if value else "—"

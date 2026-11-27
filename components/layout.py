@@ -24,10 +24,8 @@ def heading(title: str, description: str = "") -> None:
 @contextmanager
 def heading_row(title: str):
     """Left page title; yield a right-aligned slot for the page action."""
-    left, right = st.columns([5, 1], vertical_alignment="center")
-    with left:
-        st.html(f'<h1 class="sews-title">{escape(title)}</h1>')
-    with right, st.container(key="sews_header_action"):
+    with st.container(horizontal=True, horizontal_alignment="distribute", vertical_alignment="center"):
+        st.html(f'<h1 class="sews-title">{escape(title)}</h1>', width="content")
         yield
 
 
@@ -74,7 +72,7 @@ def render_shell(gateway: Gateway, demo: bool, pages: dict) -> None:
         st.divider()
         st.caption("ICU-A · 관찰 중")
         st.caption("24시간 관찰\n\n향후 6시간 위험 평가")
-        st.toggle("간결 보기", key="compact", help="태블릿에서는 표 열을 줄이고 상세 정보를 세로로 표시합니다.")
+        st.toggle("간결 보기", key="compact", help="환자 표에 핵심 열만 표시하고 상세 패널을 세로로 배치합니다.")
         st.toggle("모니터 자동 갱신 (30초)", key="auto_refresh")
         st.button("연결 상태 다시 확인", width="stretch", on_click=request_health_refresh)
         st.caption("합성 데이터 · 세션 내 가상 저장" if demo else "API 데이터 · 서버 저장")

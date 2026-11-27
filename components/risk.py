@@ -3,7 +3,7 @@ from html import escape
 
 import streamlit as st
 
-from domain.presenters import RISK_LABELS, score_label, time_label
+from domain.presenters import RISK_LABELS, data_delay_label, score_label, time_label
 from domain.schemas import PatientSummary
 from ui.tokens import RISK_COLORS
 
@@ -16,8 +16,9 @@ def render_risk(patient: PatientSummary) -> None:
     st.caption("모델 점수 / 100 · 최근 24시간 관찰 기반")
     st.caption(f"관측 {time_label(patient.last_observed_at, True)} · 예측 {time_label(prediction.predicted_at, True)} KST")
     if prediction.unavailable_reason:
-        st.info(prediction.unavailable_reason)
+        st.info("예측에 필요한 관측 이력이 부족합니다." if prediction.unavailable_reason == "insufficient_history"
+                else "이 환자의 예측 점수를 확인할 수 없습니다.")
     if patient.data_delayed:
-        st.warning(patient.delay_reason or "관측 데이터 지연")
+        st.warning(data_delay_label(patient.delay_reason))
     if prediction.calibration_available:
         st.write(f"보정된 발생 확률 {prediction.calibrated_probability:.1%}")

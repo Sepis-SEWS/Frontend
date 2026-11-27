@@ -12,12 +12,14 @@ from state import read
 
 gateway = st.session_state.gateway
 patient_id = st.query_params.get("patient_id") or st.session_state.selected_patient_id
-if st.button("← 통합 모니터"):
-    st.switch_page("views/monitor.py")
+with st.container(horizontal=True):
+    if st.button("← 통합 모니터"):
+        st.switch_page("views/monitor.py")
+    refresh = bool(patient_id) and st.button("환자 정보 갱신", icon=":material/refresh:",
+                                            on_click=request_health_refresh)
 if not patient_id:
     st.info("통합 모니터에서 환자를 먼저 선택하세요.")
     st.stop()
-refresh = st.button("환자 정보 갱신", icon=":material/refresh:", on_click=request_health_refresh)
 key = f"patient_{patient_id}"
 detail = read(st.session_state, key, lambda: gateway.get_patient(patient_id), refresh)
 fresh = read_feedback(key, detail)
@@ -37,21 +39,25 @@ with panel("patient_risk"):
         st.caption(f"조회 기준 {time_label(detail.as_of, True)} KST")
         st.caption("경보 확인 = 읽음 · 평가/조치 기록은 아래 경보를 선택해 작성합니다.")
 risk_chart(patient)
-containers = [st.container(), st.container()] if st.session_state.compact else st.columns(2)
+with st.container(key="sews_detail_panels"):
+    containers = [st.container(), st.container()] if st.session_state.compact else st.columns([3, 2])
 with containers[0]:
     with panel("observations"):
         st.subheader("생체·검사 추세")
         st.caption("측정 시각과 결측을 함께 확인합니다.")
         labels = {"Resp": "RR", "O2Sat": "SpO₂", "Temp": "체온"}
-        st.dataframe(pd.DataFrame([{"지표": labels.get(o.feature_name, o.feature_name),
-            "값": "— 미측정" if o.value is None else f"{o.value:g}", "단위": o.unit,
-            "측정 시각 KST": time_label(o.observed_at, True)} for o in patient.observations]),
-            hide_index=True, width="stretch")
+        if patient.observations:
+            st.dataframe(pd.DataFrame([{"지표": labels.get(o.feature_name, o.feature_name),
+                "값": "— 미측정" if o.value is None else f"{o.value:g}", "단위": o.unit,
+                "측정 시각 KST": time_label(o.observed_at, True)} for o in patient.observations]),
+                hide_index=True, width="stretch")
+        else:
+            st.info("이 환자의 관측 데이터가 없습니다.")
         st.caption("RR=Resp, SpO₂=O2Sat · 화면 라벨 매핑")
         feature = st.selectbox("추세 지표", ["map", "hr", "lactate"], format_func=lambda f: f.upper())
         observation_chart(patient, feature)
-        st.caption("SOFA " + (str(patient.sofa.total) if patient.sofa.available else
-                               f"계산 불가 · {patient.sofa.unavailable_reason or '원천정보 미제공'}"))
+        st.caption(f"SOFA {patient.sofa.total}" if patient.sofa.available
+                   else "SOFA 계산에 필요한 관측 항목이 부족합니다.")
 with containers[1]:
     with panel("contributions"):
         contributions(patient)
