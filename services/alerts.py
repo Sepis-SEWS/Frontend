@@ -2,8 +2,24 @@
 from collections.abc import MutableMapping
 from uuid import uuid4
 
-from domain.schemas import CareRecord, RecordDraft
+from domain.schemas import AlertEvent, CareRecord, RecordDraft
 from services.gateway import Gateway, ServiceError
+
+
+def find_alert(gateway: Gateway, patient_id: str, alert_id: str) -> AlertEvent:
+    """Find an alert within the patient's paginated history."""
+    cursor, seen = None, set()
+    while True:
+        page = gateway.list_alerts({"patient_id": patient_id}, cursor)
+        found = next((a for a in page.items if a.id == alert_id and a.patient_id == patient_id), None)
+        if found is not None:
+            return found
+        cursor = page.next_cursor
+        if cursor is None:
+            raise ServiceError("선택한 경보를 이 환자의 이력에서 찾을 수 없습니다.", status=404)
+        if cursor in seen or len(seen) >= 100:
+            raise ServiceError("경보 목록을 완전히 확인하지 못했습니다.")
+        seen.add(cursor)
 
 
 def submit_record(gateway: Gateway, state: MutableMapping, alert_id: str, draft: RecordDraft) -> CareRecord:

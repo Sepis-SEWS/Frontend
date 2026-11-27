@@ -106,7 +106,7 @@ def monitor() -> None:
             st.caption("측정 시각: " + " · ".join(f"{o.feature_name} {time_label(o.observed_at)}" for o in observations))
             st.caption(f"미리보기 조회 {time_label(detail.as_of, True)} KST · 목록과 별도 조회")
             if st.button("환자 상세 보기", type="primary", disabled=not (fresh and detail_fresh)):
-                st.switch_page("views/patient_detail.py")
+                st.switch_page("views/patient_detail.py", query_params={"patient_id": patient_id})
 
 
 monitor()

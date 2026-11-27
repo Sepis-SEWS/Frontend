@@ -31,13 +31,15 @@ def heading_row(title: str):
         yield
 
 
-def read_feedback(key: str, result) -> bool:
+def read_feedback(key: str | tuple[str, ...], result) -> bool:
     """Return whether the displayed response is fresh enough for actions."""
     error = st.session_state.read_errors.get(key)
     if error:
         st.error(str(error))
         if result is not None:
-            st.warning(f"과거 데이터 · 마지막 성공 조회 {time_label(result.as_of, True)} KST")
+            as_of = getattr(result, "as_of", None)
+            label = f" · 마지막 성공 조회 {time_label(as_of, True)} KST" if as_of else ""
+            st.warning(f"과거 데이터{label}")
     return result is not None and not error
 
 

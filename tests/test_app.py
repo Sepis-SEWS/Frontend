@@ -48,7 +48,34 @@ def test_patient_ack_record_and_reruns_do_not_duplicate(app):
     assert len(gateway.alerts["demo-alert-0"].records) == 1
     element(app.button, "환자 경보 이력 보기").click().run()
     assert not app.exception
-    assert app.session_state["alert_patient_filter"] == "P-2041"
+    assert app.query_params["patient_id"] == "P-2041"
+    assert app.query_params["alert_id"] == "demo-alert-0"
+    assert element(app.selectbox, "조회 기간").value == "전체"
+    assert element(app.selectbox, "경보 선택").value == "demo-alert-0"
+    element(app.button, "전체 환자 경보 보기").click().run()
+    assert "patient_id" not in app.query_params
+    assert "alert_id" not in app.query_params
+    assert element(app.selectbox, "조회 기간").value == "오늘"
+    element(app.selectbox, "조회 기간").select("전체").run()
+    assert element(app.selectbox, "조회 기간").value == "전체"
+
+
+def test_detail_restores_patient_and_alert_without_session_selection(app):
+    assert app.session_state["selected_patient_id"] is None
+    app.switch_page("views/patient_detail.py")
+    app.query_params = {"patient_id": ["P-2041"], "alert_id": ["demo-alert-0"]}
+    app.run()
+    assert not app.exception
+    assert element(app.selectbox, "경보 선택").value == "demo-alert-0"
+
+
+def test_detail_rejects_alert_for_different_patient(app):
+    app.switch_page("views/patient_detail.py")
+    app.query_params = {"patient_id": ["P-2041"], "alert_id": ["demo-alert-1"]}
+    app.run()
+    assert not app.exception
+    assert any("이 환자의 이력에서" in message.value for message in app.error)
+    assert all(button.label != "경보 확인" for button in app.button)
 
 
 def test_no_selection_and_compact_mode(app):

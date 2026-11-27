@@ -2,6 +2,7 @@
 import pandas as pd
 import streamlit as st
 
+from components.alert_picker import alert_picker
 from components.care_form import care_form
 from components.charts import contributions, observation_chart, risk_chart
 from components.layout import heading, panel, read_feedback, request_health_refresh
@@ -10,7 +11,7 @@ from domain.presenters import time_label
 from state import read
 
 gateway = st.session_state.gateway
-patient_id = st.session_state.selected_patient_id
+patient_id = st.query_params.get("patient_id") or st.session_state.selected_patient_id
 if st.button("← 통합 모니터"):
     st.switch_page("views/monitor.py")
 if not patient_id:
@@ -58,22 +59,21 @@ st.subheader("경보 활동")
 alert_key = f"patient_alerts_{patient_id}"
 alerts = read(st.session_state, alert_key, lambda: gateway.list_alerts({"patient_id": patient_id}), refresh)
 alerts_fresh = read_feedback(alert_key, alerts)
-if alerts:
+event = None
+if alerts is not None:
     if alerts.next_cursor:
-        st.caption("현재 페이지 경보만 표시합니다. 전체 조회는 경보 이력에서 확인하세요.")
-    events = {a.id: a for a in alerts.items if a.patient_id == patient_id}
-    options = [None, *events]
-    selected = st.session_state.selected_alert_id
-    event_id = st.selectbox("경보 선택", options, index=options.index(selected) if selected in options else 0,
-        format_func=lambda aid: "경보를 선택하세요" if aid is None else
-        f"{time_label(events[aid].occurred_at, True)} · {aid} · {'미확인' if events[aid].status == 'unacknowledged' else '확인됨'}",
-        key=f"detail_alert_picker_{patient_id}")
-    st.session_state.selected_alert_id = event_id
-    if event_id:
-        care_form(gateway, events[event_id], fresh and alerts_fresh)
-    elif not events:
+        st.caption("최근 경보를 표시합니다. 전체 내역은 환자 경보 이력에서 조회할 수 있습니다.")
+    if not alerts.items and alerts_fresh:
         st.info("이 환자의 경보가 없습니다.")
+    if alerts.items or st.query_params.get("alert_id"):
+        event, event_fresh = alert_picker(gateway, alerts.items, patient_id=patient_id,
+                                          key=f"detail_alert_picker_{patient_id}", fresh=alerts_fresh,
+                                          refresh=refresh)
+        if event is not None:
+            care_form(gateway, event, fresh and event_fresh)
 if st.button("환자 경보 이력 보기"):
-    st.session_state.alert_patient_filter = patient_id
     st.session_state.alert_cursor = None
-    st.switch_page("views/alerts.py")
+    params = {"patient_id": patient_id}
+    if event is not None:
+        params["alert_id"] = event.id
+    st.switch_page("views/alerts.py", query_params=params)

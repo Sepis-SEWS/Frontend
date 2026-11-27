@@ -3,11 +3,11 @@ from collections.abc import Callable, MutableMapping
 
 
 def initialize(state: MutableMapping) -> None:
-    for key, value in {"selected_patient_id": None, "selected_alert_id": None,
+    for key, value in {"selected_patient_id": None,
                        "record_drafts": {}, "pending_submission": {}, "form_generation": {},
                        "read_results": {}, "read_errors": {}, "ordered_patient_ids": [],
                        "monitor_signature": None, "monitor_cursor": None,
-                       "alert_cursor": None, "alert_patient_filter": None}.items():
+                       "alert_cursor": None}.items():
         if key not in state:
             state[key] = value
     # Detach these keys from Streamlit's per-page widget cleanup on every run.
@@ -18,7 +18,7 @@ def initialize(state: MutableMapping) -> None:
             state[key] = state[key]
 
 
-def read(state: MutableMapping, key: str, loader: Callable, refresh: bool = False):
+def read(state: MutableMapping, key: str | tuple[str, ...], loader: Callable, refresh: bool = False):
     """Cache successful reads per session until explicit invalidation."""
     from services.gateway import ServiceError
     if refresh or key not in state["read_results"]:
