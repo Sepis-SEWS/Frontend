@@ -2,7 +2,7 @@
 import streamlit as st
 
 from components.layout import read_feedback
-from domain.presenters import time_label
+from domain.presenters import ALERT_SOURCE_LABELS, time_label
 from domain.schemas import AlertEvent
 from services.alerts import find_alert
 from services.gateway import Gateway
@@ -45,7 +45,7 @@ def alert_picker(gateway: Gateway, items: list[AlertEvent], *, patient_id: str |
             return "경보를 선택하세요"
         event = events[alert_id]
         occurred = time_label(event.occurred_at, True)
-        return f"{event.bed or event.patient_id} · {occurred} · {event.id}"
+        return f"{event.bed or event.patient_id} · {occurred} · {ALERT_SOURCE_LABELS[event.source]} · {event.id}"
 
     event_id = st.selectbox("경보 선택", [None, *events], key=key, format_func=label,
                             placeholder="경보를 선택하세요", on_change=update_selection, disabled=not events)

@@ -5,7 +5,7 @@ import httpx
 from pydantic import ValidationError
 
 from config import Settings
-from domain.schemas import AlertEvent, CareRecord, Detail, Health, Listing, PatientSummary, RecordDraft
+from domain.schemas import AlertEvent, CareRecord, Detail, Health, Listing, ManualAlertDraft, PatientSummary, RecordDraft
 from services.gateway import ServiceError
 
 
@@ -69,6 +69,17 @@ class ApiGateway:
         if result.item.id != patient_id:
             raise ServiceError("응답 환자 식별자가 요청과 다릅니다.")
         return result
+
+    def create_manual_alert(self, patient_id: str, draft: ManualAlertDraft, key: str) -> AlertEvent:
+        event = self._request("POST", f"patients/{quote(patient_id, safe='')}/alerts", AlertEvent,
+                              json=draft.model_dump(), headers={"Idempotency-Key": key})
+        if event.patient_id != patient_id or event.source != "manual" or event.message != draft.message:
+            raise ServiceError("저장 응답이 요청한 환자 또는 경보 내용과 다릅니다.", uncertain=True)
+        if draft.record and not any(
+            r.assessment == draft.record.assessment and r.action == draft.record.action for r in event.records
+        ):
+            raise ServiceError("저장 응답에서 제출한 평가·조치 기록을 찾을 수 없습니다.", uncertain=True)
+        return event
 
     def list_alerts(self, filters: dict, cursor: str | None = None) -> Listing[AlertEvent]:
         result = self._request("GET", "alerts", Listing[AlertEvent],

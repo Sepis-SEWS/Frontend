@@ -2,7 +2,7 @@
 import streamlit as st
 from pydantic import ValidationError
 
-from domain.presenters import score_label, time_label
+from domain.presenters import ALERT_SOURCE_LABELS, score_label, time_label
 from domain.schemas import AlertEvent, RecordDraft
 from services.alerts import find_alert, submit_record
 from services.gateway import Gateway, ServiceError
@@ -30,7 +30,12 @@ def care_form(gateway: Gateway, event: AlertEvent, fresh: bool = True) -> None:
     with panel("care_form"):
         st.subheader("선택 경보 · 확인 및 평가/조치")
         st.write(f"{event.bed or event.patient_id} · {event.id}")
-        st.caption(f"발생 {time_label(event.occurred_at, True)} KST · 발생 당시 점수 {score_label(event.risk_score)}")
+        occurred = time_label(event.occurred_at, True)
+        if event.source == "manual":
+            st.caption(f"{ALERT_SOURCE_LABELS[event.source]} · 작성 {occurred} KST · {event.created_by}")
+            st.text(event.message)
+        else:
+            st.caption(f"발생 {occurred} KST · 발생 당시 점수 {score_label(event.risk_score)}")
         if event.status == "unacknowledged":
             st.info("미확인 · 확인은 읽음 상태이며 위험 해소나 치료 완료가 아닙니다.")
             if st.button("경보 확인", type="primary", key=f"ack_{event.id}", disabled=not fresh):

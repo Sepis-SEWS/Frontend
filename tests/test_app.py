@@ -1,8 +1,12 @@
 """Streamlit workflows, including reruns and blank/failed form submissions."""
 from pathlib import Path
+from datetime import UTC, datetime
 
 import pytest
 from streamlit.testing.v1 import AppTest
+
+from domain.schemas import AlertEvent
+from services.demo import DemoGateway
 
 ROOT = Path(__file__).parents[1]
 
@@ -76,6 +80,32 @@ def test_detail_rejects_alert_for_different_patient(app):
     assert not app.exception
     assert any("이 환자의 이력에서" in message.value for message in app.error)
     assert all(button.label != "경보 확인" for button in app.button)
+
+
+def test_write_history_from_patient_detail_with_no_alerts(monkeypatch):
+    class PreviewApi(DemoGateway):
+        def create_manual_alert(self, patient_id, draft, key):
+            event = AlertEvent(id="manual-a", patient_id=patient_id, source="manual", message=draft.message,
+                               created_by="qa", risk_score=None, risk_level=None, model_version=None,
+                               threshold_version=None, occurred_at=datetime.now(UTC), status="unacknowledged")
+            self.alerts[event.id] = event
+            return event
+
+    monkeypatch.setenv("SEWS_MODE", "api")
+    monkeypatch.setenv("API_BASE_URL", "http://backend.test")
+    monkeypatch.setattr("services.api_client.ApiGateway", lambda settings: PreviewApi())
+    app = AppTest.from_file(str(ROOT / "app.py"), default_timeout=30).run()
+    app.switch_page("views/patient_detail.py")
+    app.query_params = {"patient_id": "P-2080"}
+    app.run()
+    assert any("이 환자의 경보가 없습니다." in message.value for message in app.info)
+    element(app.button, "경보 이력 작성").click().run()
+    element(app.text_area, "경보 내용").input("수동 작성 확인")
+    element(app.button, "경보 이력 저장").click().run()
+    assert not app.exception
+    assert app.query_params["alert_id"] == "manual-a"
+    assert any(message.value == "경보 이력을 저장했습니다." for message in app.success)
+    assert any(message.value == "수동 작성 확인" for message in app.text)
 
 
 def test_no_selection_and_compact_mode(app):

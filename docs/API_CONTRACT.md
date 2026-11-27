@@ -16,6 +16,7 @@ Streamlit 서버가 FastAPI에 HTTP로 요청한다. Frontend는 모델 파일·
 | `GET /patients?query=&risk_level=&assignee=&cursor=&limit=` | 접근 가능한 환자 목록·집계·기준 시각 |
 | `GET /patients/{patient_id}` | 환자 상세·최신 예측·관측·최근 24시간 시계열·설명 |
 | `GET /alerts?patient_id=&status=&from=&to=&cursor=&limit=` | 경보 이력·발생 당시 점수·확인 상태·평가/조치 기록 |
+| `POST /patients/{patient_id}/alerts` | 해당 입원 건의 수동 경보 이력 작성과 선택 평가·조치 저장 |
 | `POST /alerts/{alert_id}/acknowledgement` | 인증 사용자와 서버 시각으로 확인; 중복 확인은 멱등 |
 | `POST /alerts/{alert_id}/records` | 평가·조치 저장; 서버가 작성자·저장 시각·ID 부여 |
 
@@ -36,7 +37,7 @@ Streamlit 서버가 FastAPI에 HTTP로 요청한다. Frontend는 모델 파일·
 | TimePoint | `observed_at`, `risk_score`, `hr`, `map`, `lactate`; 각 측정값은 null 허용 |
 | Explanation | `available`, `method`, `model_version`, `features`, `unavailable_reason`; features는 `{name, value, unit, contribution}` 목록 |
 | SOFA | `available`, `total`, `components`, `unavailable_reason`; 불완전한 구성 요소만으로 total을 만들지 않음 |
-| AlertEvent | `id`, `patient_id`, `risk_score`, `risk_level`, `model_version`, `threshold_version`, `occurred_at`, `status`, `acknowledged_by`, `acknowledged_at`, `repeat_count`, `records` |
+| AlertEvent | `id`, `patient_id`, `source`, `message`, `created_by`, `risk_score`, `risk_level`, `model_version`, `threshold_version`, `occurred_at`, `status`, `acknowledged_by`, `acknowledged_at`, `repeat_count`, `records` |
 | CareRecord | `id`, `alert_id`, `author`, `assessment`, `action`, `saved_at` |
 
 AlertEvent의 점수·단계·모델/임계값 버전은 **발생 당시 값**이며 최신 Prediction으로 덮어쓰지 않는다. `repeat_count`의 집계 기간·중복 경보 정의와 SOFA 구성 요소 상세 스키마는 Backend와 추가 합의한다.
@@ -55,6 +56,9 @@ AlertEvent의 점수·단계·모델/임계값 버전은 **발생 당시 값**�
 
 ## 확인·기록 쓰기
 
+- 수동 작성 본문은 `{message, record?}`다. `message`는 공백을 제거한 1–2000자이고 `record`에는 선택 평가·조치가 들어간다. 서버가 작성자·시각을 부여하며 `source=manual`, 모델 필드는 `null`로 저장한다.
+- 초기 평가·조치를 함께 제출하면 수동 경보, 작성자 확인 상태, 조치 기록을 한 트랜잭션으로 저장한다. 경보 내용만 제출하면 미확인 상태로 저장한다.
+- 수동 작성은 `Idempotency-Key`로 동일 입원 건·작성자·키·본문의 재요청을 중복 없이 처리한다.
 - 확인 요청에는 클라이언트가 작성자나 시각을 지정하지 않는다. 성공 응답은 변경된 AlertEvent를 반환한다. 재확인은 최초 확인자·시각을 보존한다.
 - 기록 요청 본문은 `{assessment, action}`이다. 양쪽 공백을 제거한 뒤 각각 1–2000자로 검증하도록 제안한다. 작성자는 서버 인증 세션에서 결정한다.
 - 미확인 경보의 기록 저장은 409로 거부한다. 성공 시 커밋된 CareRecord를 반환한다.
@@ -79,4 +83,4 @@ Frontend의 실행 스키마는 `domain/schemas.py`를 기준으로 한다.
 - 환자 요약 추가 필드: `icu_id`, `trend: rising | stable | falling | null`, `latest_alert_id`, `unacknowledged_alert_count`. 미지원은 null/미제공이며 화면에서 임의 계산하지 않는다. 경보에도 표시용 `bed`, `assignee`를 선택 필드로 받을 수 있다.
 - Prediction과 Explanation의 `prediction_id` 및 `model_version`이 같을 때만 설명을 표시한다. Explanation의 `output_scale`을 기여도 축 이름으로 사용한다. ID가 미제공이면 설명을 숨기고 이유를 안내한다.
 - 기존 TimePoint의 `observed_at`과 별도로 `predicted_at`을 받는다. 위험 이력은 `predicted_at`, 관측 차트는 `observed_at`을 사용한다. 예측 시각 없는 점수 행을 관측 시각으로 대체하지 않는다.
-- ICU-A 화면에서 저장된 경보를 확인하고 평가·조치 기록을 추가할 수 있다. 다중 ICU 필터·사용자별 인증·담당 변경·경보 수동 생성 및 종료는 후속 범위다.
+- ICU-A 화면의 수동 경보 작성·경보 확인·평가 및 조치 기록을 지원한다. 다중 ICU 필터·사용자별 인증·담당 변경·경보 종료는 후속 범위다.

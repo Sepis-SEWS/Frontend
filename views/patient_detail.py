@@ -6,6 +6,7 @@ from components.alert_picker import alert_picker
 from components.care_form import care_form
 from components.charts import contributions, observation_chart, risk_chart
 from components.layout import heading, panel, read_feedback, request_health_refresh
+from components.manual_alert_form import manual_alert_form
 from components.risk import render_risk
 from domain.presenters import time_label
 from state import read
@@ -29,6 +30,8 @@ if st.session_state.read_errors.get(key) and not fresh:
     st.warning("환자 접근 가능 여부를 다시 확인할 때까지 상세 액션을 사용할 수 없습니다.")
 patient = detail.item
 heading(f"{patient.bed} / {patient.id}", f"환자 식별 재확인 · {patient.icu_id} · 담당 {patient.assignee}")
+if st.session_state.settings.mode == "api":
+    manual_alert_form(gateway, patient.id, fresh)
 with panel("patient_risk"):
     left, right = st.columns([1, 1])
     with left:

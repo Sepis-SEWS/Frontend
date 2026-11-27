@@ -8,7 +8,7 @@ from components.alert_picker import alert_picker, clear_alert_selection
 from components.care_form import care_form
 from components.layout import heading_row, read_feedback, request_health_refresh
 from components.summary import alert_summary
-from domain.presenters import KST, score_label, time_label
+from domain.presenters import ALERT_SOURCE_LABELS, KST, score_label, time_label
 from state import read
 
 gateway = st.session_state.gateway
@@ -52,6 +52,7 @@ alert_summary(page.summary)
 st.caption(f"조회 조건 전체 {page.summary.total}건 · 현재 페이지 {len(page.items)}건 · 기준 {time_label(page.as_of, True)} KST")
 if page.items:
     st.dataframe(pd.DataFrame([{"환자 / 병상": f"{a.patient_id} / {a.bed or '—'}",
+        "구분": ALERT_SOURCE_LABELS[a.source],
         "상태": "! 미확인" if a.status == "unacknowledged" else "확인됨", "기록": f"{len(a.records)}건",
         "발생 당시 점수": score_label(a.risk_score), "발생 KST": time_label(a.occurred_at, True),
         "확인 KST": time_label(a.acknowledged_at, True),
