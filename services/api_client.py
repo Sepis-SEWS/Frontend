@@ -31,11 +31,25 @@ class ApiGateway:
                         404: "대상을 찾을 수 없습니다. 목록을 다시 조회하세요.",
                         409: "상태 또는 제출 키가 충돌했습니다. 새로 조회하세요.",
                         422: "서버가 입력을 거부했습니다. 계약을 확인하세요."}
-            raise ServiceError(messages.get(status, "서버 요청에 실패했습니다."), status=status,
+            code = None
+            if status == 503:
+                try:
+                    payload = exc.response.json()
+                except ValueError:
+                    payload = None
+                if isinstance(payload, dict):
+                    code = payload.get("code")
+            if code in ("store_unavailable", "store_inconsistent"):
+                raise ServiceError("데이터 저장소를 조회할 수 없습니다. 잠시 후 다시 조회하세요.",
+                                   status=status, code="store_unavailable", uncertain=method == "POST") from None
+            raise ServiceError(messages.get(status, "서버 요청에 실패했습니다. 다시 조회하세요."), status=status,
                                uncertain=method == "POST" and status >= 500) from None
-        except (httpx.RequestError, ValueError, ValidationError):
-            raise ServiceError("연결·응답 형식을 확인할 수 없습니다. 다시 조회하세요.",
-                               uncertain=method == "POST") from None
+        except httpx.RequestError:
+            raise ServiceError("서버에 연결할 수 없습니다. 연결을 확인한 뒤 다시 조회하세요.",
+                               code="connection_failed", uncertain=method == "POST") from None
+        except (ValueError, ValidationError):
+            raise ServiceError("서버 응답 형식이 올바르지 않습니다. API 설정을 확인하세요.",
+                               code="invalid_response", uncertain=method == "POST") from None
 
     def get_health(self) -> Health:
         return self._request("GET", "health", Health)

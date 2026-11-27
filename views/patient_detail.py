@@ -4,7 +4,7 @@ import streamlit as st
 
 from components.care_form import care_form
 from components.charts import contributions, observation_chart, risk_chart
-from components.layout import heading, panel, read_feedback
+from components.layout import heading, panel, read_feedback, request_health_refresh
 from components.risk import render_risk
 from domain.presenters import time_label
 from state import read
@@ -16,7 +16,7 @@ if st.button("← 통합 모니터"):
 if not patient_id:
     st.info("통합 모니터에서 환자를 먼저 선택하세요.")
     st.stop()
-refresh = st.button("환자 정보 갱신", icon=":material/refresh:")
+refresh = st.button("환자 정보 갱신", icon=":material/refresh:", on_click=request_health_refresh)
 key = f"patient_{patient_id}"
 detail = read(st.session_state, key, lambda: gateway.get_patient(patient_id), refresh)
 fresh = read_feedback(key, detail)

@@ -26,7 +26,7 @@ def read(state: MutableMapping, key: str, loader: Callable, refresh: bool = Fals
             state["read_results"][key] = loader()
             state["read_errors"].pop(key, None)
         except ServiceError as exc:
-            state["read_errors"][key] = str(exc)
+            state["read_errors"][key] = exc
             if exc.status in {401, 403, 404}:
                 state["read_results"].pop(key, None)
     return state["read_results"].get(key)

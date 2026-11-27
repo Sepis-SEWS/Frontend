@@ -5,14 +5,14 @@ import pandas as pd
 import streamlit as st
 
 from components.care_form import care_form
-from components.layout import heading, read_feedback
+from components.layout import heading, read_feedback, request_health_refresh
 from components.summary import alert_summary
 from domain.presenters import KST, score_label, time_label
 from state import read
 
 heading("경보 이력", "경보 발생과 확인, 평가·조치 기록을 확인합니다.")
 gateway = st.session_state.gateway
-refresh = st.button("경보 목록 갱신", icon=":material/refresh:")
+refresh = st.button("경보 목록 갱신", icon=":material/refresh:", on_click=request_health_refresh)
 left, right = st.columns(2)
 with left:
     period = st.selectbox("조회 기간", ["오늘", "최근 7일", "전체"], key="alert_period")
@@ -43,7 +43,6 @@ key = f"alerts_{signature}_{cursor}"
 page = read(st.session_state, key, lambda: gateway.list_alerts(filters, cursor), refresh)
 fresh = read_feedback(key, page)
 if page is None:
-    st.info("목록 갱신으로 다시 조회하세요.")
     st.stop()
 alert_summary(page.summary)
 st.caption(f"조회 조건 전체 {page.summary.total}건 · 현재 페이지 {len(page.items)}건 · 기준 {time_label(page.as_of, True)} KST")

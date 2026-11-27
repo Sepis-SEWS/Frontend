@@ -6,6 +6,10 @@
 .sews-connection-dot { width:8px; height:8px; border-radius:50%; background:#52637a; flex-shrink:0; }
 .sews-connection-ok { color:#176b57; }
 .sews-connection-ok .sews-connection-dot { background:#176b57; }
+.sews-connection-warn { color:#854a18; }
+.sews-connection-warn .sews-connection-dot { background:currentColor; }
+.sews-connection-fail { color:#a32532; }
+.sews-connection-fail .sews-connection-dot { background:currentColor; }
 .sews-team { margin:8px 0 0; font-size:12px; color:#52637a; }
 .sews-card { background:white; border:1px solid #dce3ed; border-radius:12px; padding:20px 24px; min-height:148px; }
 .sews-card-label { font-size:14px; color:#52637a; margin-bottom:12px; }

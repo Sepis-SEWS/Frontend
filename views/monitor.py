@@ -1,23 +1,31 @@
 """Ward monitor with frozen ordering and explicit ID selection."""
 import streamlit as st
 
-from components.layout import heading_row, panel, read_feedback
+from components.layout import heading_row, panel, read_feedback, request_health_refresh
 from components.patient_table import patient_table
 from components.risk import render_risk
 from components.summary import monitor_summary
 from domain.presenters import RISK_LABELS, time_label
 from state import read, reconcile_order
 
+
+def request_monitor_refresh() -> None:
+    st.session_state.monitor_refresh_requested = True
+    request_health_refresh()
+
+
+with heading_row("ICU 통합 모니터"):
+    st.button("목록 갱신", icon=":material/refresh:", on_click=request_monitor_refresh)
+
+
 @st.fragment(run_every="30s" if st.session_state.auto_refresh else None)
 def monitor() -> None:
     gateway = st.session_state.gateway
-    with heading_row("ICU 통합 모니터"):
-        refresh = st.button("목록 갱신", icon=":material/refresh:")
+    refresh = st.session_state.pop("monitor_refresh_requested", False)
     automatic = st.session_state.auto_refresh
     global_page = read(st.session_state, "patients_global", lambda: gateway.list_patients({}), refresh or automatic)
     global_fresh = read_feedback("patients_global", global_page)
     if global_page is None:
-        st.info("환자 목록을 조회하지 못했습니다. 목록 갱신으로 재시도하세요.")
         return
     if global_page.summary.scope != "global":
         st.error("서버 집계 범위가 전체가 아닙니다. API 계약을 확인하세요.")
@@ -58,7 +66,15 @@ def monitor() -> None:
     patients = [by_id[pid] for pid in ordered]
     st.caption(f"검색 결과 {page.summary.total}명 · 현재 페이지 {len(page.items)}명 · 조회 {time_label(page.as_of, True)} KST")
     patient_id = patient_table(patients, st.session_state.compact, fresh)
-    st.caption("고위험·미확인 우선 · 자동 갱신 중 목록 순서는 고정됩니다. 목록 갱신으로 새 순서를 적용하세요.")
+    if fresh and not page.items:
+        if global_page.summary.total == 0:
+            st.info("등록된 환자가 없습니다.")
+        elif page.summary.total == 0:
+            st.info("검색 조건에 맞는 환자가 없습니다.")
+        else:
+            st.info("이 페이지에 환자가 없습니다. 첫 페이지를 다시 조회하세요.")
+    if patients:
+        st.caption("고위험·미확인 우선 · 자동 갱신 중 목록 순서는 고정됩니다. 목록 갱신으로 새 순서를 적용하세요.")
     if page.next_cursor or cursor:
         first, next_col = st.columns(2)
         if first.button("첫 페이지", disabled=not cursor):
@@ -71,7 +87,8 @@ def monitor() -> None:
             st.rerun()
         st.caption("우선순위와 순서 고정은 현재 서버 페이지 내 범위입니다.")
     if not patient_id:
-        st.info("환자를 선택하면 최신 관측 요약과 상세 화면을 확인할 수 있습니다.")
+        if patients and fresh:
+            st.info("환자를 선택하면 최신 관측 요약과 상세 화면을 확인할 수 있습니다.")
         return
     detail_key = f"preview_{patient_id}"
     detail = read(st.session_state, detail_key, lambda: gateway.get_patient(patient_id), refresh or automatic)

@@ -183,3 +183,4 @@ class Health(Model):
     status: Literal["ok", "degraded", "unavailable"]
     model_ready: bool
     checked_at: AwareDatetime
+    store_ready: bool | None = None

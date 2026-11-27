@@ -1,16 +1,14 @@
-# Streamlit 화면용 API 계약 제안
+# Streamlit 화면용 API 계약
 
-Figma 화면 연결에 필요한 추가 필터·집계·예측 식별자는 아래 ‘현재 Frontend 어댑터가 사용하는 추가 계약’에 정리했다. 기본 계약과 함께 Backend 합의가 필요하며, 추가 항목도 아직 구현된 API가 아니다.
-
-**Backend 합의·구현 전 계약이다.** Frontend의 `domain/schemas.py`와 `services/api_client.py`에 이 계약을 사용하는 스키마와 HTTP 어댑터를 구현했다. 데모와 MockTransport로 검증했으며 실제 Backend 통합은 미검증이다. JSON 필드는 snake_case로 통일한다.
+현재 FastAPI Backend의 조회·확인·조치 저장 엔드포인트를 Streamlit에서 사용한다. Frontend의 `domain/schemas.py`와 `services/api_client.py`가 JSON 응답을 검증한다. JSON 필드는 snake_case를 사용한다.
 
 ## 시스템 책임
 
 Streamlit 서버가 FastAPI에 HTTP로 요청한다. Frontend는 모델 파일·DB를 직접 읽지 않는다. Backend가 인증·권한·임계값·경보 생성·기록 영구 저장을 담당한다. UI 필터링은 접근 제어가 아니다.
 
-Backend README의 `/health`, `/predict`, `/predict_batch`, `/explain`은 서버 상태·추론 API 초안이다. 아래 환자·경보 조회/기록 API는 별도 추가 합의가 필요하다. 대시보드 재실행 때마다 `/predict`를 호출하지 않고, Backend에서 계산·저장한 최신 결과를 조회하는 구조를 기본으로 한다. 24시간 입력 정의는 AI/Backend가 소유하며 이 화면 계약으로 임의 결정하지 않는다.
+대시보드는 Backend에 저장된 예측과 경보를 조회한다. 24시간 입력 정의와 위험 단계는 AI와 Backend가 결정한다.
 
-## 제안 엔드포인트
+## 엔드포인트
 
 | API | 역할 |
 |---|---|
@@ -72,13 +70,13 @@ AlertEvent의 점수·단계·모델/임계값 버전은 **발생 당시 값**�
 
 ## 현재 Frontend 어댑터가 사용하는 추가 계약
 
-정확한 실행 스키마는 `domain/schemas.py`를 기준으로 한다. 기본 계약을 구체화한 아래 필드도 Backend 합의가 필요하다.
+Frontend의 실행 스키마는 `domain/schemas.py`를 기준으로 한다.
 
-- `/health`: `{status: "ok" | "degraded" | "unavailable", model_ready: boolean, checked_at: timezone-aware timestamp}`. 연결 성공과 모델 준비 상태를 분리한다.
+- `/health`는 `status`, `model_ready`, `store_ready`, 타임존이 포함된 `checked_at`을 반환한다. `store_ready`와 `model_ready`는 독립 상태다. 저장소 장애로 조회가 실패하면 Backend는 `503`과 `store_unavailable` 또는 `store_inconsistent` 코드를 반환한다.
 - 환자 집계 `summary`: `scope: "global" | "filtered"`, `total`, `high`, `warning`, `unavailable_count`, `unacknowledged_alert_count`, `unacknowledged_high_count`를 필수로 반환한다. `oldest_unacknowledged_at`은 선택 필드다. 필수 집계 누락을 0으로 표시하지 않고 응답 오류로 처리한다.
 - 경보 집계 `summary`: `scope`, `total`, `unacknowledged_alert_count`, `acknowledged_count`, `recorded_count`를 필수로 반환한다. 집계는 페이지 일부가 아니라 접근 가능·필터 범위 전체다. 목록 ID는 중복되지 않아야 한다.
 - 환자 목록은 `unacknowledged_only` 필터를, 경보 목록은 `query`, `assignee` 필터를 추가 사용한다. `from`은 포함, `to`는 제외하는 시각 범위다. 목록은 cursor로 페이지를 조회하며 첫/다음 페이지 버튼을 제공한다. 담당자 필터는 식별 문자열의 정확 일치를 기준으로 제안한다.
 - 환자 요약 추가 필드: `icu_id`, `trend: rising | stable | falling | null`, `latest_alert_id`, `unacknowledged_alert_count`. 미지원은 null/미제공이며 화면에서 임의 계산하지 않는다. 경보에도 표시용 `bed`, `assignee`를 선택 필드로 받을 수 있다.
 - Prediction과 Explanation의 `prediction_id` 및 `model_version`이 같을 때만 설명을 표시한다. Explanation의 `output_scale`을 기여도 축 이름으로 사용한다. ID가 미제공이면 설명을 숨기고 이유를 안내한다.
 - 기존 TimePoint의 `observed_at`과 별도로 `predicted_at`을 받는다. 위험 이력은 `predicted_at`, 관측 차트는 `observed_at`을 사용한다. 예측 시각 없는 점수 행을 관측 시각으로 대체하지 않는다.
-- 1차는 ICU-A 단일 병동이고 읽기 전용으로 표시한다. 다중 ICU 필터·사용자 인증·담당 변경·경보 종료·운영 API는 현재 구현 범위 밖이다.
+- ICU-A 화면에서 저장된 경보를 확인하고 평가·조치 기록을 추가할 수 있다. 다중 ICU 필터·사용자별 인증·담당 변경·경보 수동 생성 및 종료는 후속 범위다.

@@ -77,10 +77,10 @@ def test_read_failures_are_marked_instead_of_synthetic_fallback():
     read(state, "x", lambda: "previous")
 
     def failing():
-        raise ServiceError("offline")
+        raise ServiceError("offline", code="connection_failed")
 
     assert read(state, "x", failing, True) == "previous"
-    assert state["read_errors"]["x"] == "offline"
+    assert state["read_errors"]["x"].code == "connection_failed"
 
 
 @pytest.mark.parametrize("status", [401, 403, 404])

@@ -13,7 +13,6 @@ def patient_table(patients: list[PatientSummary], compact: bool, fresh: bool) ->
     if st.session_state.selected_patient_id not in ids:
         st.session_state.selected_patient_id = None
     if not patients:
-        st.info("조건에 맞는 환자가 없습니다.")
         return None
     rows = [{"병상 / ID": f"{p.bed} / {p.id}", "위험 상태": RISK_LABELS[p.prediction.risk_level],
              "모델 점수": score_label(p.prediction.risk_score), "추세": TRENDS[p.trend],

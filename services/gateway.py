@@ -6,9 +6,11 @@ from domain.schemas import AlertEvent, CareRecord, Detail, Health, Listing, Pati
 
 class ServiceError(Exception):
     """Safe user-facing error; never exposes payloads or credentials."""
-    def __init__(self, message: str, *, status: int | None = None, uncertain: bool = False):
+    def __init__(self, message: str, *, status: int | None = None, code: str | None = None,
+                 uncertain: bool = False):
         super().__init__(message)
         self.status = status
+        self.code = code
         self.uncertain = uncertain
 
 

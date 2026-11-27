@@ -26,8 +26,15 @@ def test_status_errors_are_safe(status):
 
 @pytest.mark.parametrize("body", [b"not-json", b"{}", b'{"items": []}'])
 def test_invalid_responses(body):
-    with pytest.raises(ServiceError):
+    with pytest.raises(ServiceError) as info:
         client(lambda request: httpx.Response(200, content=body)).list_patients({})
+    assert info.value.code == "invalid_response"
+
+
+def test_store_failure_is_distinguished_from_other_server_errors():
+    with pytest.raises(ServiceError) as info:
+        client(lambda request: httpx.Response(503, json={"code": "store_unavailable"})).list_patients({})
+    assert info.value.code == "store_unavailable"
 
 
 def test_get_validation_and_patient_identity():
@@ -48,6 +55,7 @@ def test_write_timeout_is_uncertain_and_never_retried_automatically():
     with pytest.raises(ServiceError) as info:
         client(timeout).save_record("alert-1", RecordDraft(assessment="평가", action="조치"), "key-1")
     assert info.value.uncertain
+    assert info.value.code == "connection_failed"
     assert len(requests) == 1
     assert requests[0].headers["Idempotency-Key"] == "key-1"
     assert requests[0].headers["Authorization"] == "Bearer private-token"
