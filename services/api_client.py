@@ -5,7 +5,7 @@ import httpx
 from pydantic import ValidationError
 
 from config import Settings
-from domain.schemas import AlertEvent, CareRecord, Detail, Health, Listing, ManualAlertDraft, PatientSummary, RecordDraft
+from domain.schemas import AlertBasis, AlertEvent, CareRecord, Detail, Health, Listing, ManualAlertDraft, PatientSummary, RecordDraft
 from services.gateway import ServiceError
 
 
@@ -99,6 +99,19 @@ class ApiGateway:
         if event.id != alert_id or event.status != "acknowledged":
             raise ServiceError("경보 확인 응답이 일치하지 않습니다.", uncertain=True)
         return event
+
+    def get_alert_basis(self, alert: AlertEvent) -> AlertBasis:
+        basis = self._request("GET", f"alerts/{quote(alert.id, safe='')}/basis", AlertBasis)
+        if (basis.alert_id != alert.id or basis.patient_id != alert.patient_id
+                or basis.source != alert.source or basis.occurred_at != alert.occurred_at):
+            raise ServiceError("선택한 경보와 근거가 일치하지 않습니다.")
+        if alert.source == "model":
+            prediction = basis.prediction
+            if (prediction is None or basis.explanation is None or prediction.predicted_at != alert.occurred_at
+                    or prediction.risk_score != alert.risk_score or prediction.model_version != alert.model_version
+                    or prediction.threshold_version != alert.threshold_version):
+                raise ServiceError("경보 발생 당시의 예측 근거를 확인할 수 없습니다.")
+        return basis
 
     def save_record(self, alert_id: str, draft: RecordDraft, key: str) -> CareRecord:
         record = self._request("POST", f"alerts/{quote(alert_id, safe='')}/records", CareRecord,

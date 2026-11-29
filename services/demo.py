@@ -4,7 +4,7 @@ from datetime import datetime, timedelta, timezone
 from uuid import uuid4
 
 from domain.schemas import (
-    AlertEvent, CareRecord, Detail, Explanation, Health, Listing, Observation,
+    AlertBasis, AlertEvent, CareRecord, Detail, Explanation, Health, Listing, Observation,
     PatientDetail, PatientSummary, Prediction, RecordDraft, SOFA, Summary, TimePoint,
 )
 from services.gateway import ServiceError
@@ -112,6 +112,13 @@ class DemoGateway:
         if patient_id not in self.patients:
             raise ServiceError("환자를 찾을 수 없습니다.", status=404)
         return Detail(item=self.patients[patient_id].model_copy(deep=True), **self._snapshot())
+
+    def get_alert_basis(self, alert: AlertEvent) -> AlertBasis:
+        event = self.alerts.get(alert.id)
+        if event is None:
+            raise ServiceError("경보를 찾을 수 없습니다.", status=404)
+        return AlertBasis(alert_id=event.id, patient_id=event.patient_id, source=event.source,
+                          occurred_at=event.occurred_at, manual_reason=event.message, created_by=event.created_by)
 
     def list_alerts(self, filters: dict, cursor: str | None = None) -> Listing[AlertEvent]:
         items = []

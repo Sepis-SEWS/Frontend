@@ -16,6 +16,7 @@ Streamlit 서버가 FastAPI에 HTTP로 요청한다. Frontend는 모델 파일·
 | `GET /patients?query=&risk_level=&assignee=&cursor=&limit=` | 접근 가능한 환자 목록·집계·기준 시각 |
 | `GET /patients/{patient_id}` | 환자 상세·최신 예측·관측·최근 24시간 시계열·설명 |
 | `GET /alerts?patient_id=&status=&from=&to=&cursor=&limit=` | 경보 이력·발생 당시 점수·확인 상태·평가/조치 기록 |
+| `GET /alerts/{alert_id}/basis` | 선택 경보의 발생 시점 예측·설명 또는 수동 경보 작성 사유 |
 | `POST /patients/{patient_id}/alerts` | 해당 입원 건의 수동 경보 이력 작성과 선택 평가·조치 저장 |
 | `POST /alerts/{alert_id}/acknowledgement` | 인증 사용자와 서버 시각으로 확인; 중복 확인은 멱등 |
 | `POST /alerts/{alert_id}/records` | 평가·조치 저장; 서버가 작성자·저장 시각·ID 부여 |
@@ -32,15 +33,23 @@ Streamlit 서버가 FastAPI에 HTTP로 요청한다. Frontend는 모델 파일·
 |---|---|
 | PatientSummary | `id`, `bed`, `assignee`, `last_observed_at`, `prediction`, `data_delayed`, `delay_reason` |
 | PatientDetail | PatientSummary + `observations`, `series`, `explanation`, `sofa` |
-| Prediction | `risk_score`, `risk_level`, `predicted_at`, `model_version`, `threshold_version`, `calibrated_probability`, `calibration_available`, `unavailable_reason` |
+| Prediction | `prediction_id`, `risk_score`, `score_threshold`, `risk_level`, `predicted_at`, `model_version`, `threshold_version`, `calibrated_probability`, `calibration_available`, `unavailable_reason` |
 | Observation | `feature_name`, `value`, `unit`, `observed_at`; 값은 수치 또는 null |
 | TimePoint | `observed_at`, `risk_score`, `hr`, `map`, `lactate`; 각 측정값은 null 허용 |
-| Explanation | `available`, `method`, `model_version`, `features`, `unavailable_reason`; features는 `{name, value, unit, contribution}` 목록 |
+| Explanation | `available`, `method`, `output_scale`, `prediction_id`, `model_version`, `base_value`, `raw_margin`, `other_contribution`, `features`, `unavailable_reason` |
+| Contribution | `name`, `contribution`, `observations`; 관측 요약은 원본 지표, 조회 구간, 기록 수, 첫 관측값 및 최근 관측값을 포함 |
+| AlertBasis | `alert_id`, `patient_id`, `source`, `occurred_at`, `prediction`, `explanation`, `manual_reason`, `created_by` |
 | SOFA | `available`, `total`, `components`, `unavailable_reason`; 불완전한 구성 요소만으로 total을 만들지 않음 |
 | AlertEvent | `id`, `patient_id`, `source`, `title`, `message`, `created_by`, `risk_score`, `risk_level`, `model_version`, `threshold_version`, `occurred_at`, `status`, `acknowledged_by`, `acknowledged_at`, `repeat_count`, `records` |
 | CareRecord | `id`, `alert_id`, `author`, `assessment`, `action`, `saved_at` |
 
 AlertEvent의 점수·단계·모델/임계값 버전은 **발생 당시 값**이며 최신 Prediction으로 덮어쓰지 않는다. `repeat_count`의 집계 기간·중복 경보 정의와 SOFA 구성 요소 상세 스키마는 Backend와 추가 합의한다.
+
+모델 경보의 `AlertBasis`는 해당 경보가 발생한 예측의 `prediction`과 `explanation`을 포함한다. 해당 시각까지 저장된 원본 관측만 사용한다. 화면에서 기여도 합계를 확인할 때 `base_value + sum(features[].contribution) + other_contribution`은 `raw_margin`을 재현한다. 수동 경보는 `manual_reason`과 `created_by`를 사용한다.
+
+`method`는 v2-16의 `TreeSHAP` 또는 기존 LSTM의 `Shapley sampling`이다. LSTM은 같은 모델·임계값 버전으로 저장 점수가 재현되는 경우에만 기여도를 제공한다. 점수를 재현할 수 없는 경우 `prediction_mismatch`를 반환한다.
+
+LSTM의 선택 필드 `value_comparison`에는 같은 환자의 측정 이력과 결측 채널을 유지한 중앙값 기준의 `base_value`, `other_contribution`, `features`가 들어간다. `raw_margin`은 두 비교에 공통으로 적용한다.
 
 ## 값·표시 규칙
 

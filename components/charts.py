@@ -1,11 +1,12 @@
 """Data-driven charts; never render static Figma sample curves as patient data."""
 from datetime import timedelta
 
+import pandas as pd
 import plotly.graph_objects as go
 import streamlit as st
 
-from domain.presenters import KST
-from domain.schemas import PatientDetail
+from domain.presenters import KST, time_label
+from domain.schemas import Contribution, Explanation, Observation, PatientDetail, Prediction, ValueComparison
 from ui.tokens import BLUE, BLUE_SOFT, BORDER, MUTED, PANEL, RED, TEXT
 from components.layout import panel
 
@@ -61,26 +62,156 @@ def observation_chart(patient: PatientDetail, feature: str) -> None:
     st.plotly_chart(fig, width="stretch", key=f"observations_{patient.id}")
 
 
-def contributions(patient: PatientDetail) -> None:
-    explanation = patient.explanation
-    st.subheader("예측에 기여한 주요 특징")
+VARIABLES = {
+    "HR": "심박수", "Temp": "체온", "Resp": "호흡수", "O2Sat": "맥박산소포화도",
+    "MAP": "평균 동맥압", "SBP": "수축기 혈압", "DBP": "이완기 혈압",
+    "Lactate": "젖산", "WBC": "백혈구", "Platelets": "혈소판", "BUN": "혈중요소질소",
+    "Creatinine": "크레아티닌", "Glucose": "혈당", "FiO2": "FiO₂", "EtCO2": "EtCO₂",
+    "Bilirubin_total": "총 빌리루빈", "Bilirubin_direct": "직접 빌리루빈",
+    "BaseExcess": "염기 과잉", "ICULOS": "ICU 체류 시간", "Age": "나이", "HospAdmTime": "입원 후 ICU 입실 시점",
+}
+STATS = {"latest": "최근 시점", "mean_24h": "최근 24시간 평균", "std_24h": "최근 24시간 변동성",
+         "delta_24h": "최근 24시간 변화", "mean": "평균", "std": "변동성"}
+CHANNELS = {"value": "", "observed": " 측정 여부", "measurement_age": " 마지막 측정 후 경과",
+            "never_observed": " 측정 이력 없음"}
+TRENDS = {"delta_6h": "6시간 변화", "observed_6h": "6시간 전후 측정 여부", "count_6h": "6시간 측정 건수"}
+PERSONAL = {"first_value": "첫 관측값", "first_age": "첫 관측 후 경과", "delta_first": "첫 관측 대비 변화",
+            "initial6_mean": "초기 6시간 평균", "delta_initial6": "초기 6시간 평균 대비 변화",
+            "initial6_count": "초기 6시간 측정 비율", "personal_valid": "측정 이력 있음"}
+SHOCK = {"shock_index": "쇼크 지수 입력", "shock_index_valid": "쇼크 지수 계산 가능 여부"}
+
+
+def feature_label(name: str) -> str:
+    if "__" in name:
+        stat, variable = name.split("__", 1)
+        return f"{VARIABLES.get(variable, variable)} · {PERSONAL.get(stat, stat)}"
+    parts = name.split(".")
+    interval = ""
+    if parts[0].startswith("hours_"):
+        _, start, _, end = parts.pop(0).split("_")
+        interval = f" · {start}~{end}시간"
+    if len(parts) == 2 and parts[1] in SHOCK:
+        return f"{SHOCK[parts[1]]} · {STATS[parts[0]]}"
+    if len(parts) != 3 or parts[0] not in STATS:
+        return VARIABLES.get(name, name)
+    stat, variable, channel = parts
+    if variable in TRENDS:
+        return f"{VARIABLES.get(channel, channel)} · {TRENDS[variable]} ({STATS[stat]})"
+    return f"{VARIABLES.get(variable, variable)}{CHANNELS.get(channel, '')} · {STATS[stat]}{interval}"
+
+
+def observation_label(obs: Observation | None) -> str:
+    if obs is None or obs.value is None:
+        return "미관측"
+    value = f"{obs.value:g} {obs.unit}".strip()
+    return f"{value} · {time_label(obs.observed_at, True)}"
+
+
+def contribution_summary(feature: Contribution) -> str:
+    label = feature_label(feature.name)
+    summaries = []
+    for source in feature.observations:
+        recent = source.latest
+        source_label = (f"{VARIABLES.get(source.feature_name, source.feature_name)} "
+                        if source.feature_name != feature.name else "")
+        if recent is None or recent.value is None:
+            recorded = "해당 구간 미관측"
+        else:
+            recent_value = f"{recent.value:g} {recent.unit}".strip()
+            first = source.first
+            if first is not None and first.value is not None and first.value != recent.value:
+                recorded = f"첫 관측 {first.value:g} → 최근 {recent_value}"
+            else:
+                recorded = f"최근 관측 {recent_value}"
+        summaries.append(f"{source_label}{recorded} · {source.observed_count}/{source.expected_count}건")
+    details = f" · {' / '.join(summaries)}" if summaries else ""
+    return f"**{label} {feature.contribution:+.3f}**{details}"
+
+
+def prediction_basis(prediction: Prediction, explanation: Explanation, key: str) -> None:
+    if prediction.risk_score is not None and prediction.score_threshold is not None:
+        score, threshold = prediction.risk_score, prediction.score_threshold
+        comparison = "이상으로 경보 발생" if score >= threshold else "미만으로 경보 기준 미충족"
+        precision = 5 if score == threshold or round(score, 5) != round(threshold, 5) else 12
+        st.write(f"모델 원시 점수 **{score:.{precision}f}** · 경보 기준 **{threshold:.{precision}f}** {comparison}")
+    if prediction.predicted_at is not None:
+        st.caption(f"예측 {time_label(prediction.predicted_at, True)} KST · 모델 {prediction.model_version.split(':')[0]}")
     if not explanation.available:
-        st.info("현재 API에서 이 예측의 기여도를 제공하지 않습니다.")
+        messages = {
+            "insufficient_history": "연속 관측 24건이 모이면 예측과 근거를 계산할 수 있습니다.",
+            "prediction_mismatch": "저장된 모델 점수를 재현하지 못해 특징별 기여도를 표시할 수 없습니다.",
+            "explanation_failed": "이 예측의 특징별 기여도를 계산할 수 없습니다.",
+        }
+        message = messages.get(explanation.unavailable_reason, "이 예측의 특징별 기여도를 제공할 수 없습니다.")
+        st.info(message)
         return
-    if (not explanation.prediction_id or explanation.prediction_id != patient.prediction.prediction_id
-            or explanation.model_version != patient.prediction.model_version):
-        st.warning("현재 예측과 설명의 식별자·모델 버전을 확인할 수 없어 표시하지 않습니다.")
+    if (not explanation.prediction_id or explanation.prediction_id != prediction.prediction_id
+            or explanation.model_version != prediction.model_version):
+        st.warning("예측과 근거의 연결을 확인할 수 없습니다.")
         return
-    if not explanation.features:
-        st.info("설명 특징이 없습니다.")
+    scale = ("모델 기여도 (로그 오즈)" if explanation.method in {"TreeSHAP", "Shapley sampling"}
+             else explanation.output_scale or "모델 기여도")
+    comparison = explanation.value_comparison
+    if comparison is not None:
+        st.caption("SHAP 추정 · 양수는 모델 출력을 높이고 음수는 낮춥니다.")
+        measured, combined = st.tabs(["측정값 영향", "전체 입력 영향"])
+        with measured:
+            st.caption("측정 시각과 결측 이력을 유지하고, 측정값을 학습 데이터 중앙값으로 바꾼 입력과 비교합니다.")
+            attribution_details(comparison, explanation.raw_margin, scale, f"{key}_values")
+        with combined:
+            st.caption("관측이 전혀 없는 입력과 비교합니다. 측정 여부와 마지막 측정 이후 경과도 포함합니다.")
+            attribution_details(explanation, explanation.raw_margin, scale, key)
         return
-    st.caption("합성 예시 · 실제 SHAP가 아닙니다." if explanation.method == "synthetic-demo"
-               else f"설명 방식: {explanation.method or '미제공'}")
-    features = sorted(explanation.features, key=lambda f: abs(f.contribution))[-8:]
-    fig = base_figure(280)
-    fig.add_trace(go.Bar(y=[f.name for f in features], x=[f.contribution for f in features],
+    if explanation.method == "synthetic-demo":
+        st.caption("합성 예시")
+    else:
+        method = "SHAP 추정 · 관측이 없는 입력 기준" if explanation.method == "Shapley sampling" else "TreeSHAP"
+        st.caption(f"{method} · 빨간색은 모델 출력을 높인 특징, 파란색은 낮춘 특징")
+    attribution_details(explanation, explanation.raw_margin, scale, key)
+
+
+def attribution_details(attribution: Explanation | ValueComparison, raw_margin: float | None,
+                        scale: str, key: str) -> None:
+    if not attribution.features:
+        st.info("이 기준에서 표시할 특징별 기여도가 없습니다.")
+        return
+    higher = max(attribution.features, key=lambda feature: feature.contribution)
+    lower = min(attribution.features, key=lambda feature: feature.contribution)
+    if higher.contribution > 0:
+        st.write(f"가장 큰 상승 요인 · {contribution_summary(higher)}")
+    if lower.contribution < 0:
+        st.write(f"가장 큰 하락 요인 · {contribution_summary(lower)}")
+
+    features = sorted(attribution.features, key=lambda f: abs(f.contribution))[-8:]
+    labels = [feature_label(f.name) for f in features]
+    fig = base_figure(max(250, 38 * len(features) + 42))
+    fig.add_trace(go.Bar(y=labels, x=[f.contribution for f in features],
         orientation="h", marker_color=[RED if f.contribution > 0 else BLUE for f in features],
-        text=[f"{f.contribution:+.3f}" for f in features], textposition="auto"))
-    fig.update_xaxes(title_text=explanation.output_scale or "출력 척도 미제공")
-    st.plotly_chart(fig, width="stretch", key=f"explanation_{patient.id}")
-    st.caption("기여도는 원인·진단 또는 확률 변화량을 의미하지 않습니다.")
+        text=[f"{f.contribution:+.3f}" for f in features], textposition="auto",
+        hovertemplate="%{y}<br>%{x:+.3f}<extra></extra>"))
+    fig.update_xaxes(title_text=scale, zeroline=True, zerolinecolor=MUTED)
+    st.plotly_chart(fig, width="stretch", key=f"explanation_{key}")
+    rows = [
+        {"모델 특징": label, "원본 지표": VARIABLES.get(obs.feature_name, obs.feature_name),
+         "조회 구간 KST": f"{time_label(obs.window_from, True)} ~ {time_label(obs.window_to, True)}",
+         "관측 건수": f"{obs.observed_count}/{obs.expected_count}",
+         "첫 관측값": observation_label(obs.first), "최근 관측값": observation_label(obs.latest)}
+        for feature, label in zip(reversed(features), reversed(labels)) for obs in feature.observations
+    ]
+    if rows:
+        with st.expander("기여 특징과 관련된 원본 관측 보기"):
+            st.caption("해당 구간의 실제 기록을 표시합니다. 모델 입력에는 전처리와 결측 처리가 적용됩니다.")
+            st.dataframe(pd.DataFrame(rows), hide_index=True, width="stretch")
+    if all(value is not None for value in (
+        raw_margin, attribution.base_value, attribution.other_contribution,
+    )):
+        with st.expander("모델 출력 계산 내역"):
+            shown_total = sum(feature.contribution for feature in features)
+            st.write(f"기준값 {attribution.base_value:+.5f} + 표시한 기여도 합계 ({shown_total:+.5f}) "
+                     f"+ 나머지 합계 ({attribution.other_contribution:+.5f}) = 원시 마진 {raw_margin:+.5f}")
+    st.caption("기여도는 이 시점의 모델 출력을 설명합니다. 임상 판단에는 관측값과 환자 평가를 함께 확인하세요.")
+
+
+def contributions(patient: PatientDetail) -> None:
+    st.subheader("위험도 판단 근거")
+    prediction_basis(patient.prediction, patient.explanation, patient.id)

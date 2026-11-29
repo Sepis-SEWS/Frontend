@@ -18,6 +18,7 @@ class Prediction(Model):
     model_version: str
     threshold_version: str
     prediction_id: str | None = None
+    score_threshold: Score = Field(default=None, ge=0, le=1)
     calibrated_probability: Score = Field(default=None, ge=0, le=1)
     calibration_available: bool = False
     unavailable_reason: str | None = None
@@ -65,11 +66,29 @@ class TimePoint(Model):
     lactate: float | None = None
 
 
+class ObservationEvidence(Model):
+    feature_name: str
+    unit: str = ""
+    window_from: AwareDatetime
+    window_to: AwareDatetime
+    observed_count: int = Field(ge=0)
+    expected_count: int = Field(ge=1)
+    first: Observation | None = None
+    latest: Observation | None = None
+
+
 class Contribution(Model):
     name: str
     value: float | None = None
     unit: str = ""
     contribution: float
+    observations: list[ObservationEvidence] = Field(default_factory=list)
+
+
+class ValueComparison(Model):
+    base_value: float
+    other_contribution: float
+    features: list[Contribution]
 
 
 class Explanation(Model):
@@ -79,13 +98,28 @@ class Explanation(Model):
     prediction_id: str | None = None
     output_scale: str | None = None
     features: list[Contribution] = Field(default_factory=list)
+    base_value: float | None = None
+    raw_margin: float | None = None
+    other_contribution: float | None = None
     unavailable_reason: str | None = None
+    value_comparison: ValueComparison | None = None
 
     @model_validator(mode="after")
     def consistency(self) -> "Explanation":
         if not self.available and (self.features or not self.unavailable_reason):
             raise ValueError("unavailable explanation needs an empty list and reason")
         return self
+
+
+class AlertBasis(Model):
+    alert_id: str
+    patient_id: str
+    source: Literal["model", "manual"]
+    occurred_at: AwareDatetime
+    prediction: Prediction | None = None
+    explanation: Explanation | None = None
+    manual_reason: str | None = None
+    created_by: str | None = None
 
 
 class SOFA(Model):

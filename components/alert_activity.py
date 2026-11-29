@@ -4,6 +4,7 @@ from html import escape
 import streamlit as st
 
 from components.care_form import care_form
+from components.charts import prediction_basis
 from components.layout import read_feedback
 from domain.presenters import ALERT_SOURCE_LABELS, RISK_LABELS, score_label, time_label
 from domain.schemas import AlertEvent
@@ -57,7 +58,8 @@ def _alert_body(event: AlertEvent) -> str:
         f'<p class="sews-alert-body"><strong>조치</strong> {escape(record.action)}</p></div>'
         for record in event.records
     )
-    return f'<p class="sews-alert-body">{escape(body or "")}</p>{records}'
+    lead = "<strong>작성 사유</strong> " if event.source == "manual" else ""
+    return f'<p class="sews-alert-body">{lead}{escape(body or "")}</p>{records}'
 
 
 def alert_activity(gateway: Gateway, items: list[AlertEvent], *, patient_id: str | None,
@@ -86,5 +88,14 @@ def alert_activity(gateway: Gateway, items: list[AlertEvent], *, patient_id: str
                               on_click=_select_alert, args=(event, patient_id))
             st.html(_alert_body(event))
             if is_selected:
+                if event.source == "model":
+                    st.subheader("이 경보의 근거")
+                    basis_key = ("alert_basis", event.patient_id, event.id)
+                    basis = read(st.session_state, basis_key, lambda: gateway.get_alert_basis(event), refresh)
+                    read_feedback(basis_key, basis)
+                    if basis is not None and basis.prediction is not None and basis.explanation is not None:
+                        prediction_basis(basis.prediction, basis.explanation, f"{key}_{event.id}")
+                    elif basis is not None:
+                        st.info("합성 경보의 기록에는 시점별 예측 근거가 없습니다.")
                 care_form(gateway, event, selection_fresh)
     return selected
