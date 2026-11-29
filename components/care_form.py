@@ -2,12 +2,10 @@
 import streamlit as st
 from pydantic import ValidationError
 
-from domain.presenters import ALERT_SOURCE_LABELS, score_label, time_label
 from domain.schemas import AlertEvent, RecordDraft
 from services.alerts import find_alert, submit_record
 from services.gateway import Gateway, ServiceError
 from state import invalidate
-from components.layout import panel
 
 
 def _save(gateway: Gateway, event: AlertEvent, draft: RecordDraft) -> None:
@@ -27,17 +25,9 @@ def _save(gateway: Gateway, event: AlertEvent, draft: RecordDraft) -> None:
 
 
 def care_form(gateway: Gateway, event: AlertEvent, fresh: bool = True) -> None:
-    with panel("care_form"):
-        st.subheader("선택 경보 · 확인 및 평가/조치")
-        st.write(f"{event.bed or event.patient_id} · {event.id}")
-        occurred = time_label(event.occurred_at, True)
-        if event.source == "manual":
-            st.caption(f"{ALERT_SOURCE_LABELS[event.source]} · 작성 {occurred} KST · {event.created_by}")
-            st.text(event.message)
-        else:
-            st.caption(f"발생 {occurred} KST · 발생 당시 점수 {score_label(event.risk_score)}")
+    with st.container():
         if event.status == "unacknowledged":
-            st.info("미확인 · 확인은 읽음 상태이며 위험 해소나 치료 완료가 아닙니다.")
+            st.caption("경보 확인은 읽음 상태를 기록합니다.")
             if st.button("경보 확인", type="primary", key=f"ack_{event.id}", disabled=not fresh):
                 try:
                     find_alert(gateway, event.patient_id, event.id)
@@ -48,12 +38,6 @@ def care_form(gateway: Gateway, event: AlertEvent, fresh: bool = True) -> None:
                     invalidate(st.session_state)
                     st.rerun()
             return
-        st.caption(f"확인됨 · 확인자 {event.acknowledged_by} · {time_label(event.acknowledged_at, True)} KST")
-        if event.records:
-            st.markdown(f"**저장된 평가·조치 기록 {len(event.records)}건**")
-        for record in event.records:
-            with st.expander(f"{time_label(record.saved_at, True)} · {record.author}"):
-                st.text(f"평가: {record.assessment}\n조치: {record.action}")
         pending = st.session_state.pending_submission.get(event.id)
         if pending:
             st.warning("처리 중인 제출이 있습니다. 본문을 보존한 상태로 같은 요청을 재시도할 수 있습니다.")

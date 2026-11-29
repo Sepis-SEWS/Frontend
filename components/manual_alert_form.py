@@ -44,6 +44,8 @@ def manual_alert_form(gateway: ApiGateway, patient_id: str, fresh: bool, *, open
         if pending:
             draft, key = pending
             st.warning("저장 결과를 확인하지 못했습니다. 같은 내용으로 다시 저장할 수 있습니다.")
+            if draft.title:
+                st.text(draft.title)
             st.text(draft.message)
             if draft.record:
                 st.text(f"평가: {draft.record.assessment}\n조치: {draft.record.action}")
@@ -52,6 +54,7 @@ def manual_alert_form(gateway: ApiGateway, patient_id: str, fresh: bool, *, open
             return
 
         with st.form(f"manual_alert:{patient_id}"):
+            title = st.text_input("경보 제목", max_chars=100)
             message = st.text_area("경보 내용", max_chars=2000)
             assessment = st.text_area("환자 평가 (선택)", max_chars=2000)
             action = st.text_area("조치 및 계획 (선택)", max_chars=2000)
@@ -62,6 +65,9 @@ def manual_alert_form(gateway: ApiGateway, patient_id: str, fresh: bool, *, open
             st.session_state.pop(open_key, None)
             st.rerun()
         if submitted:
+            if not title.strip():
+                st.error("경보 제목을 입력하세요.")
+                return
             if not message.strip():
                 st.error("경보 내용을 입력하세요.")
                 return
@@ -69,8 +75,12 @@ def manual_alert_form(gateway: ApiGateway, patient_id: str, fresh: bool, *, open
                 record = None
                 if assessment.strip() or action.strip():
                     record = RecordDraft(assessment=assessment, action=action)
-                draft = ManualAlertDraft(message=message, record=record)
             except ValidationError:
                 st.error("평가·조치를 작성하려면 두 항목을 각각 1–2000자로 입력하세요.")
+                return
+            try:
+                draft = ManualAlertDraft(title=title, message=message, record=record)
+            except ValidationError:
+                st.error("경보 제목은 한 줄에 1–100자, 내용은 1–2000자로 입력하세요.")
                 return
             _save(gateway, patient_id, draft, str(uuid4()), pending_key)

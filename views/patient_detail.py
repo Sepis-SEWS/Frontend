@@ -2,8 +2,7 @@
 import pandas as pd
 import streamlit as st
 
-from components.alert_picker import alert_picker
-from components.care_form import care_form
+from components.alert_activity import alert_activity
 from components.charts import contributions, observation_chart, risk_chart
 from components.layout import heading, panel, read_feedback, request_health_refresh
 from components.manual_alert_form import manual_alert_form
@@ -79,12 +78,8 @@ if alerts is not None:
         st.caption("최근 경보를 표시합니다. 전체 내역은 환자 경보 이력에서 조회할 수 있습니다.")
     if not alerts.items and alerts_fresh:
         st.info("이 환자의 경보가 없습니다.")
-    if alerts.items or st.query_params.get("alert_id"):
-        event, event_fresh = alert_picker(gateway, alerts.items, patient_id=patient_id,
-                                          key=f"detail_alert_picker_{patient_id}", fresh=alerts_fresh,
-                                          refresh=refresh)
-        if event is not None:
-            care_form(gateway, event, fresh and event_fresh)
+    event = alert_activity(gateway, alerts.items, patient_id=patient_id,
+                           key="detail_alert", fresh=fresh and alerts_fresh, refresh=refresh)
 if st.button("환자 경보 이력 보기"):
     st.session_state.alert_cursor = None
     params = {"patient_id": patient_id}

@@ -20,12 +20,24 @@
 .sews-title { font-size:28px; line-height:1.5; font-weight:700; margin:0; color:#172b4d; }
 .sews-table-scroll-hint { display:none; }
 .st-key-sews_panel_risk_chart,
-.st-key-sews_panel_care_form,
 .st-key-sews_panel_manual_alert,
 .st-key-sews_panel_patient_preview,
 .st-key-sews_panel_patient_risk,
 .st-key-sews_panel_observations,
 .st-key-sews_panel_contributions { background:#fff; border-radius:12px; padding:24px; }
+
+[class*="st-key-sews_alert_entry_"] { background:#fff; border-color:#dce3ed; border-radius:10px; }
+[class*="st-key-sews_alert_entry_selected_"] { border-color:#2563eb; }
+.sews-alert-heading { display:flex; align-items:center; flex-wrap:wrap; gap:.4rem .65rem; }
+.sews-alert-heading h3 { margin:0; padding:0; font-size:1.03rem; font-weight:650; line-height:1.45; color:#172b4d; overflow-wrap:anywhere; }
+.sews-alert-status { flex-shrink:0; border-radius:999px; padding:.16rem .55rem; font-size:.75rem; font-weight:650; }
+.sews-alert-status-unacknowledged { background:#fceced; color:#a32532; }
+.sews-alert-status-acknowledged { background:#eaf4f0; color:#176b57; }
+.sews-alert-meta { margin:.25rem 0 0; font-size:.81rem; color:#52637a; overflow-wrap:anywhere; }
+.sews-alert-body { margin:0; color:#172b4d; white-space:pre-wrap; overflow-wrap:anywhere; }
+.sews-alert-record { margin-top:.65rem; padding:.35rem .8rem; border-inline-start:2px solid #dce3ed; background:#f6f8fb; }
+.sews-alert-record .sews-alert-meta { margin:0 0 .25rem; }
+.sews-alert-record .sews-alert-body + .sews-alert-body { margin-top:.2rem; }
 
 [data-testid="stMainBlockContainer"] {
   max-width: 100rem;
@@ -40,7 +52,6 @@
   .st-key-sews_monitor_filters [data-testid="stColumn"] { flex: 1 1 calc(50% - .5rem); min-width: 0; }
   .st-key-sews_detail_panels [data-testid="stColumn"] { flex: 1 1 100%; min-width: 0; }
   .st-key-sews_panel_risk_chart,
-  .st-key-sews_panel_care_form,
   .st-key-sews_panel_observations,
   .st-key-sews_panel_contributions { padding: 16px; }
 }

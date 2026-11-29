@@ -123,6 +123,7 @@ class CareRecord(RecordDraft):
 
 class ManualAlertDraft(Model):
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+    title: str | None = Field(default=None, min_length=1, max_length=100, pattern=r"^[^\r\n]+$")
     message: str = Field(min_length=1, max_length=2000)
     record: RecordDraft | None = None
 
@@ -133,6 +134,7 @@ class AlertEvent(Model):
     bed: str | None = None
     assignee: str | None = None
     source: Literal["model", "manual"] = "model"
+    title: str | None = Field(default=None, min_length=1, max_length=100, pattern=r"^[^\r\n]+$")
     message: str | None = Field(default=None, min_length=1, max_length=2000)
     created_by: str | None = None
     risk_score: Score = Field(ge=0, le=1)
@@ -152,7 +154,8 @@ class AlertEvent(Model):
         if self.source == "manual":
             if not self.message or not self.created_by or any(field is not None for field in model_fields):
                 raise ValueError("manual alert needs a message and author without model fields")
-        elif self.message is not None or self.created_by is not None or any(field is None for field in model_fields):
+        elif (self.title is not None or self.message is not None or self.created_by is not None
+              or any(field is None for field in model_fields)):
             raise ValueError("model alert needs model fields without manual metadata")
         acknowledged = self.status == "acknowledged"
         if acknowledged != (self.acknowledged_at is not None and bool(self.acknowledged_by)):

@@ -21,6 +21,10 @@ def element(elements, label):
     return next(e for e in elements if e.label == label)
 
 
+def alert_markup(app):
+    return "\n".join(node.proto.body for node in app.get("html"))
+
+
 def test_monitor_filters_clear_invisible_patient(app):
     assert not app.exception
     element(app.selectbox, "환자 선택").select("P-2041").run()
@@ -34,7 +38,10 @@ def test_patient_ack_record_and_reruns_do_not_duplicate(app):
     element(app.selectbox, "환자 선택").select("P-2041").run()
     element(app.button, "환자 상세 보기").click().run()
     assert not app.exception
-    element(app.selectbox, "경보 선택").select("demo-alert-0").run()
+    assert "패혈증 위험 경보" in alert_markup(app)
+    assert "발생 당시 모델 점수" in alert_markup(app)
+    assert all(widget.label != "경보 선택" for widget in app.selectbox)
+    app.button(key="detail_alert:respond:demo-alert-0").click().run()
     gateway = app.session_state["gateway"]
     assert gateway.alerts["demo-alert-0"].status == "unacknowledged"
     element(app.button, "경보 확인").click().run()
@@ -55,7 +62,9 @@ def test_patient_ack_record_and_reruns_do_not_duplicate(app):
     assert app.query_params["patient_id"] == "P-2041"
     assert app.query_params["alert_id"] == "demo-alert-0"
     assert element(app.selectbox, "조회 기간").value == "전체"
-    assert element(app.selectbox, "경보 선택").value == "demo-alert-0"
+    assert "데모 평가" in alert_markup(app)
+    assert "데모 조치" in alert_markup(app)
+    assert not app.expander
     element(app.button, "전체 환자 경보 보기").click().run()
     assert "patient_id" not in app.query_params
     assert "alert_id" not in app.query_params
@@ -70,7 +79,7 @@ def test_detail_restores_patient_and_alert_without_session_selection(app):
     app.query_params = {"patient_id": ["P-2041"], "alert_id": ["demo-alert-0"]}
     app.run()
     assert not app.exception
-    assert element(app.selectbox, "경보 선택").value == "demo-alert-0"
+    assert element(app.button, "경보 확인").key == "ack_demo-alert-0"
 
 
 def test_detail_rejects_alert_for_different_patient(app):
@@ -85,7 +94,8 @@ def test_detail_rejects_alert_for_different_patient(app):
 def test_write_history_from_patient_detail_with_no_alerts(monkeypatch):
     class PreviewApi(DemoGateway):
         def create_manual_alert(self, patient_id, draft, key):
-            event = AlertEvent(id="manual-a", patient_id=patient_id, source="manual", message=draft.message,
+            event = AlertEvent(id="manual-a", patient_id=patient_id, source="manual", title=draft.title,
+                               message=draft.message,
                                created_by="qa", risk_score=None, risk_level=None, model_version=None,
                                threshold_version=None, occurred_at=datetime.now(UTC), status="unacknowledged")
             self.alerts[event.id] = event
@@ -100,12 +110,16 @@ def test_write_history_from_patient_detail_with_no_alerts(monkeypatch):
     app.run()
     assert any("이 환자의 경보가 없습니다." in message.value for message in app.info)
     element(app.button, "경보 이력 작성").click().run()
-    element(app.text_area, "경보 내용").input("수동 작성 확인")
+    element(app.text_area, "경보 내용").input("수동 작성 확인 <예시>")
+    element(app.button, "경보 이력 저장").click().run()
+    assert any(message.value == "경보 제목을 입력하세요." for message in app.error)
+    element(app.text_input, "경보 제목").input("관측 이력 검토")
     element(app.button, "경보 이력 저장").click().run()
     assert not app.exception
     assert app.query_params["alert_id"] == "manual-a"
     assert any(message.value == "경보 이력을 저장했습니다." for message in app.success)
-    assert any(message.value == "수동 작성 확인" for message in app.text)
+    assert "관측 이력 검토" in alert_markup(app)
+    assert "수동 작성 확인 &lt;예시&gt;" in alert_markup(app)
 
 
 def test_no_selection_and_compact_mode(app):
@@ -137,7 +151,7 @@ def test_form_retains_failed_submission_and_pending_body(app):
 
     element(app.selectbox, "환자 선택").select("P-2041").run()
     element(app.button, "환자 상세 보기").click().run()
-    element(app.selectbox, "경보 선택").select("demo-alert-0").run()
+    app.button(key="detail_alert:respond:demo-alert-0").click().run()
     element(app.button, "경보 확인").click().run()
     gateway = app.session_state["gateway"]
     save = gateway.save_record

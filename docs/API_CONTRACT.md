@@ -37,7 +37,7 @@ Streamlit 서버가 FastAPI에 HTTP로 요청한다. Frontend는 모델 파일·
 | TimePoint | `observed_at`, `risk_score`, `hr`, `map`, `lactate`; 각 측정값은 null 허용 |
 | Explanation | `available`, `method`, `model_version`, `features`, `unavailable_reason`; features는 `{name, value, unit, contribution}` 목록 |
 | SOFA | `available`, `total`, `components`, `unavailable_reason`; 불완전한 구성 요소만으로 total을 만들지 않음 |
-| AlertEvent | `id`, `patient_id`, `source`, `message`, `created_by`, `risk_score`, `risk_level`, `model_version`, `threshold_version`, `occurred_at`, `status`, `acknowledged_by`, `acknowledged_at`, `repeat_count`, `records` |
+| AlertEvent | `id`, `patient_id`, `source`, `title`, `message`, `created_by`, `risk_score`, `risk_level`, `model_version`, `threshold_version`, `occurred_at`, `status`, `acknowledged_by`, `acknowledged_at`, `repeat_count`, `records` |
 | CareRecord | `id`, `alert_id`, `author`, `assessment`, `action`, `saved_at` |
 
 AlertEvent의 점수·단계·모델/임계값 버전은 **발생 당시 값**이며 최신 Prediction으로 덮어쓰지 않는다. `repeat_count`의 집계 기간·중복 경보 정의와 SOFA 구성 요소 상세 스키마는 Backend와 추가 합의한다.
@@ -56,7 +56,7 @@ AlertEvent의 점수·단계·모델/임계값 버전은 **발생 당시 값**�
 
 ## 확인·기록 쓰기
 
-- 수동 작성 본문은 `{message, record?}`다. `message`는 공백을 제거한 1–2000자이고 `record`에는 선택 평가·조치가 들어간다. 서버가 작성자·시각을 부여하며 `source=manual`, 모델 필드는 `null`로 저장한다.
+- 수동 작성 본문은 `{title?, message, record?}`다. `title`은 한 줄 1–100자이고 `message`는 1–2000자다. 기존 수동 경보에는 `title`이 `null`일 수 있다. `record`에는 선택 평가·조치가 들어간다. 서버가 작성자·시각을 부여하며 `source=manual`, 모델 필드는 `null`로 저장한다.
 - 초기 평가·조치를 함께 제출하면 수동 경보, 작성자 확인 상태, 조치 기록을 한 트랜잭션으로 저장한다. 경보 내용만 제출하면 미확인 상태로 저장한다.
 - 수동 작성은 `Idempotency-Key`로 동일 입원 건·작성자·키·본문의 재요청을 중복 없이 처리한다.
 - 확인 요청에는 클라이언트가 작성자나 시각을 지정하지 않는다. 성공 응답은 변경된 AlertEvent를 반환한다. 재확인은 최초 확인자·시각을 보존한다.

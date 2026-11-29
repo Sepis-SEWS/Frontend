@@ -72,9 +72,10 @@ class ApiGateway:
 
     def create_manual_alert(self, patient_id: str, draft: ManualAlertDraft, key: str) -> AlertEvent:
         event = self._request("POST", f"patients/{quote(patient_id, safe='')}/alerts", AlertEvent,
-                              json=draft.model_dump(), headers={"Idempotency-Key": key})
-        if event.patient_id != patient_id or event.source != "manual" or event.message != draft.message:
-            raise ServiceError("저장 응답이 요청한 환자 또는 경보 내용과 다릅니다.", uncertain=True)
+                              json=draft.model_dump(exclude_none=True), headers={"Idempotency-Key": key})
+        if (event.patient_id != patient_id or event.source != "manual"
+                or event.title != draft.title or event.message != draft.message):
+            raise ServiceError("저장 응답이 요청한 환자 또는 경보 제목·내용과 다릅니다.", uncertain=True)
         if draft.record and not any(
             r.assessment == draft.record.assessment and r.action == draft.record.action for r in event.records
         ):
