@@ -6,6 +6,7 @@ import streamlit as st
 
 from domain.presenters import RISK_LABELS, TRENDS, data_delay_label, score_label, time_label
 from domain.schemas import PatientSummary
+from ui.tokens import RED
 
 
 def patient_table(patients: list[PatientSummary], compact: bool, fresh: bool) -> str | None:
@@ -24,9 +25,11 @@ def patient_table(patients: list[PatientSummary], compact: bool, fresh: bool) ->
     frame = pd.DataFrame(rows)
     if compact:
         frame = frame.iloc[:, :5]
+    high_risk_rows = [index for index, patient in enumerate(patients) if patient.prediction.risk_level == "high"]
+    table = frame.style.set_properties(subset=(high_risk_rows, ["위험 상태"]), color=RED)
     digest = hashlib.sha256("|".join(ids).encode()).hexdigest()[:12]
     table_key, picker_key = f"patient_table_{digest}", f"patient_picker_{digest}"
-    event = st.dataframe(frame, hide_index=True, width="stretch", height=min(500, 40+len(rows)*44),
+    event = st.dataframe(table, hide_index=True, width="stretch", height=min(500, 40+len(rows)*44),
                          on_select="rerun", selection_mode="single-row", key=table_key,
                          column_config={"병상 / ID": st.column_config.TextColumn(width=190),
                                         "위험 상태": st.column_config.TextColumn(width=94),
