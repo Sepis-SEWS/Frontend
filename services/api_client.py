@@ -5,7 +5,7 @@ import httpx
 from pydantic import ValidationError
 
 from config import Settings
-from domain.schemas import AlertBasis, AlertEvent, CareRecord, Detail, Health, Listing, ManualAlertDraft, PatientSummary, RecordDraft
+from domain.schemas import AlertBasis, AlertEvent, CalibrationReport, CareRecord, Detail, Health, Listing, ManualAlertDraft, PatientSummary, RecordDraft
 from services.gateway import ServiceError
 
 
@@ -53,6 +53,9 @@ class ApiGateway:
 
     def get_health(self) -> Health:
         return self._request("GET", "health", Health)
+
+    def get_calibration(self) -> CalibrationReport:
+        return self._request("GET", "metrics/calibration", CalibrationReport)
 
     def list_patients(self, filters: dict, cursor: str | None = None) -> Listing[PatientSummary]:
         result = self._request("GET", "patients", Listing[PatientSummary],

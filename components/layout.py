@@ -69,11 +69,14 @@ def render_shell(gateway: Gateway, demo: bool, pages: dict) -> None:
         st.caption("CLINICAL")
         st.page_link(pages["monitor"], label="통합 모니터", icon=":material/dashboard:")
         st.page_link(pages["alerts"], label="경보 이력", icon=":material/notifications:")
+        if "calibration" in pages:
+            st.page_link(pages["calibration"], label="모델 보정", icon=":material/analytics:")
         st.divider()
         st.caption("ICU-A · 관찰 중")
         st.caption("24시간 관찰\n\n향후 6시간 위험 평가")
         st.toggle("간결 보기", key="compact", help="환자 표에 핵심 열만 표시하고 상세 패널을 세로로 배치합니다.")
-        st.toggle("모니터 자동 갱신 (30초)", key="auto_refresh")
+        seconds = st.session_state.settings.refresh_seconds
+        st.toggle(f"환자 화면 자동 갱신 ({seconds}초)", key="auto_refresh")
         st.button("연결 상태 다시 확인", width="stretch", on_click=request_health_refresh)
         st.caption("합성 데이터 · 세션 내 가상 저장" if demo else "API 데이터 · 서버 저장")
         st.html(f'<div class="sews-sidebar-foot">'

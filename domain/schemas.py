@@ -19,6 +19,7 @@ class Prediction(Model):
     threshold_version: str
     prediction_id: str | None = None
     score_threshold: Score = Field(default=None, ge=0, le=1)
+    warning_threshold: Score = Field(default=None, ge=0, le=1)
     calibrated_probability: Score = Field(default=None, ge=0, le=1)
     calibration_available: bool = False
     unavailable_reason: str | None = None
@@ -122,10 +123,16 @@ class AlertBasis(Model):
     created_by: str | None = None
 
 
+class SOFAComponent(Model):
+    score: int | None = Field(default=None, ge=0, le=4)
+    lower_bound: bool = False
+    missing: str | None = None
+
+
 class SOFA(Model):
     available: bool = False
     total: float | None = None
-    components: dict = Field(default_factory=dict)
+    components: dict[str, SOFAComponent] = Field(default_factory=dict)
     unavailable_reason: str | None = None
 
     @model_validator(mode="after")
@@ -133,6 +140,30 @@ class SOFA(Model):
         if not self.available and self.total is not None:
             raise ValueError("incomplete SOFA cannot have a total")
         return self
+
+
+class CalibrationBin(Model):
+    count: int = Field(ge=1)
+    mean_score: float = Field(ge=0, le=1)
+    positive_fraction: float = Field(ge=0, le=1)
+
+
+class Reliability(Model):
+    bins: list[CalibrationBin]
+    brier: float
+    ece: float
+
+
+class CalibrationCurves(Model):
+    raw: Reliability
+    calibrated: Reliability
+
+
+class CalibrationReport(Model):
+    model: str
+    split: Literal["validation"]
+    rows: int = Field(ge=1)
+    calibration: CalibrationCurves
 
 
 class PatientDetail(PatientSummary):

@@ -6,8 +6,8 @@ import plotly.graph_objects as go
 import streamlit as st
 
 from domain.presenters import KST, time_label
-from domain.schemas import Contribution, Explanation, Observation, PatientDetail, Prediction, ValueComparison
-from ui.tokens import BLUE, BLUE_SOFT, BORDER, MUTED, PANEL, RED, TEXT
+from domain.schemas import Contribution, Explanation, Observation, PatientDetail, Prediction, SOFA, ValueComparison
+from ui.tokens import BLUE, BLUE_SOFT, BORDER, MUTED, PANEL, RED, RISK_COLORS, TEXT
 from components.layout import panel
 
 
@@ -19,6 +19,32 @@ def base_figure(height: int = 260) -> go.Figure:
                       xaxis=dict(showgrid=False, automargin=True),
                       yaxis=dict(gridcolor=BORDER, automargin=True), showlegend=False)
     return fig
+
+
+def sofa_chart(sofa: SOFA) -> None:
+    st.subheader("SOFA 구성요소")
+    st.caption("최근 최대 24시간의 실제 관측 중 가장 나쁜 값을 사용합니다. 전체 SOFA는 미제공입니다.")
+    labels = {
+        "respiratory": "호흡", "coagulation": "응고", "liver": "간",
+        "cardiovascular": "심혈관", "neurologic": "신경", "renal": "신장",
+    }
+    if not sofa.components:
+        st.info("SOFA 구성요소 데이터가 없습니다.")
+        return
+    scored = [(labels[key], component) for key, component in sofa.components.items()
+              if key in labels and component.score is not None]
+    if scored:
+        fig = base_figure(235)
+        fig.add_bar(y=[label for label, _ in scored], x=[c.score for _, c in scored],
+                    text=[f"{'≥' if c.lower_bound else ''}{c.score}점" for _, c in scored],
+                    textposition="outside", orientation="h", marker_color=BLUE, cliponaxis=False)
+        fig.update_xaxes(range=[0, 4.8], tickvals=list(range(5)), title_text="관측 기준 점수")
+        st.plotly_chart(fig, width="stretch")
+    for key, label in labels.items():
+        component = sofa.components.get(key)
+        if component and component.missing:
+            status = "하한만 산출" if component.lower_bound else "미제공"
+            st.caption(f"{label} · {status} · {component.missing}")
 
 
 def risk_chart(patient: PatientDetail) -> None:
@@ -43,6 +69,14 @@ def risk_chart(patient: PatientDetail) -> None:
             fig.add_vline(x=start, line_dash="dot", line_color=MUTED)
             fig.update_xaxes(range=[start-timedelta(hours=24), end])
         fig.update_xaxes(tickformat="%m.%d %H:%M", nticks=7)
+        for threshold, label, color in [
+            (patient.prediction.warning_threshold, "주의", RISK_COLORS["warning"]),
+            (patient.prediction.score_threshold, "경보", RED),
+        ]:
+            if threshold is not None:
+                fig.add_hline(y=threshold * 100, line_dash="dash", line_color=color,
+                              annotation_text=f"{label} {threshold * 100:.2f}",
+                              annotation_position="top right")
         fig.update_yaxes(range=[0, 100], title_text="모델 점수 / 100")
         st.plotly_chart(fig, width="stretch", key=f"risk_{patient.id}")
         st.caption("미래 점수 곡선은 표시하지 않습니다. 결측 구간은 연결하지 않습니다.")
@@ -184,11 +218,21 @@ def attribution_details(attribution: Explanation | ValueComparison, raw_margin: 
 
     features = sorted(attribution.features, key=lambda f: abs(f.contribution))[-8:]
     labels = [feature_label(f.name) for f in features]
-    fig = base_figure(max(250, 38 * len(features) + 42))
-    fig.add_trace(go.Bar(y=labels, x=[f.contribution for f in features],
-        orientation="h", marker_color=[RED if f.contribution > 0 else BLUE for f in features],
-        text=[f"{f.contribution:+.3f}" for f in features], textposition="auto",
-        hovertemplate="%{y}<br>%{x:+.3f}<extra></extra>"))
+    fig = base_figure(max(250, 38 * len(features) + 100))
+    if attribution.base_value is not None and attribution.other_contribution is not None:
+        contributions_shown = [f.contribution for f in reversed(features)]
+        fig.add_trace(go.Waterfall(
+            orientation="h", y=["기준값", *reversed(labels), "기타 특징 합계", "모델 출력"],
+            x=[attribution.base_value, *contributions_shown, attribution.other_contribution, 0],
+            measure=["absolute", *(["relative"] * (len(features) + 1)), "total"],
+            increasing=dict(marker=dict(color=RED)), decreasing=dict(marker=dict(color=BLUE)),
+            totals=dict(marker=dict(color=MUTED)),
+        ))
+        fig.update_yaxes(autorange="reversed")
+    else:
+        fig.add_trace(go.Bar(y=labels, x=[f.contribution for f in features],
+            orientation="h", marker_color=[RED if f.contribution > 0 else BLUE for f in features],
+            text=[f"{f.contribution:+.3f}" for f in features], textposition="auto"))
     fig.update_xaxes(title_text=scale, zeroline=True, zerolinecolor=MUTED)
     st.plotly_chart(fig, width="stretch", key=f"explanation_{key}")
     rows = [

@@ -18,7 +18,7 @@ with heading_row("ICU 통합 모니터"):
     st.button("목록 갱신", icon=":material/refresh:", on_click=request_monitor_refresh)
 
 
-@st.fragment(run_every="30s" if st.session_state.auto_refresh else None)
+@st.fragment(run_every=st.session_state.settings.refresh_seconds if st.session_state.auto_refresh else None)
 def monitor() -> None:
     gateway = st.session_state.gateway
     refresh = st.session_state.pop("monitor_refresh_requested", False)

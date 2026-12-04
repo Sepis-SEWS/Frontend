@@ -11,6 +11,7 @@ class Settings:
     connect_timeout: float = 3
     read_timeout: float = 10
     token: str = field(default="", repr=False)
+    refresh_seconds: int = 30
 
     @classmethod
     def from_env(cls) -> "Settings":
@@ -27,4 +28,7 @@ class Settings:
         read = float(os.getenv("API_READ_TIMEOUT", "10"))
         if not (0 < connect <= 120 and 0 < read <= 120):
             raise ValueError("API 타임아웃은 0초 초과 120초 이하여야 합니다.")
-        return cls(mode, url, connect, read, os.getenv("SEWS_API_TOKEN", ""))
+        refresh = int(os.getenv("SEWS_REFRESH_SECONDS", "30"))
+        if refresh < 1:
+            raise ValueError("SEWS_REFRESH_SECONDS는 1 이상의 정수여야 합니다.")
+        return cls(mode, url, connect, read, os.getenv("SEWS_API_TOKEN", ""), refresh)
