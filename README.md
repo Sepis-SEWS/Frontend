@@ -23,8 +23,9 @@ streamlit run app.py
 
 ## 구현 기능
 
-- **통합 모니터** · 환자·위험도·미확인 경보 집계 · 검색·담당자·위험 단계 필터 · 환자 선택 · 관측 미리보기 · 페이지 내 우선순위 · 30초 자동 갱신 시 행 순서 유지
-- **환자 상세** · 관측·예측 시각 · 최근 24시간 모델 점수 및 생체·검사 추세 · 경보 기준과 SHAP 기여도 · 관련 원본 관측과 결측
+- **통합 모니터** · 환자·위험도·미확인 경보 집계 · 검색·담당자·위험 단계 필터 · 자동 갱신 시 행 순서 유지
+- **환자 상세** · 최근 24시간 점수 및 관측 추세 · SOFA 구성요소 · SHAP Waterfall · 관련 원본 관측과 결측
+- **모델 보정** · API 모드에서 Validation Reliability Diagram, Brier, ECE 보정 전후 비교
 - **경보 이력** · 기간·환자·담당자·확인 상태 필터 · 발생 당시 점수와 XAI 근거 · 확인자·확인 시각 · 상세 진입 시 환자별 전체 기간
 - **경보 이력 작성** · API 모드 환자 상세 → 경보 내용 입력 → 선택 평가·조치 입력 → 서버 저장 → 환자별 경보 이력
 - **경보 확인·조치 기록** · 경보별 확인·입력 검증·서버 저장 · 저장 후 재조회 · 결과 불명 시 같은 키·본문으로 재시도 · 새로고침 시 경보·기록 복원
@@ -36,11 +37,14 @@ streamlit run app.py
 ## 실제 API 연결
 
 - 준비 절차 · Backend README 참고
-- 모델 파일 · `AI/models/lstm_full_pw10_best.pt` · `AI/models/lstm_preprocessing_stats.json`
+- 기본 모델 · v2-16 Personal XGBoost · `AI/dist/sews-v2-16-inference.zip`
+- 검증 재생 DB · `Backend/data/sews-live-replay.sqlite`
 - 환자 데이터 적재 · `import_cli.py`
+- 검증 환자 12명 재생 · [시연 가이드](https://github.com/Sepis-SEWS/Backend/blob/main/DEMO.md)
+- 자동 갱신 주기 · `SEWS_REFRESH_SECONDS` (기본 30초, 시연 권장 2초)
 
 1. Backend 실행 · http://127.0.0.1:8000
-2. 모델 상태 확인 · http://127.0.0.1:8000/health · `model_ready=true`
+2. 모델 상태 확인 · http://127.0.0.1:8000/health · `model=v2-16`, `model_ready=true`
 3. Frontend API 모드 실행
 
 ```bash
@@ -56,7 +60,7 @@ export API_BASE_URL=http://127.0.0.1:8000
 - 데이터 조회 · `/patients` · `/patients/{id}` · `/alerts` · 모델 미준비 시 저장된 데이터 조회
 - 경보 생성·기록 · 관측 적재 시 모델 경보 생성 · 환자 상세에서 수동 이력 작성 · 모델 경보·수동 작성 구분
 - 인증·세션 · 프로토타입 서버 토큰 · Backend 작성자 지정 · 환자·초안·토큰 전역 캐시 제외
-- 후속 범위 · 사용자별 로그인·권한 연동 · 입원 건 통합 이력 · SOFA
+- 후속 범위 · 사용자별 로그인·권한 연동 · 입원 건 통합 이력
 - API 스키마 · [계약서](docs/API_CONTRACT.md)
 
 ## 구조 설계
